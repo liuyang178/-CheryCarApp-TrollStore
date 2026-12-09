@@ -47,3 +47,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # App 整体用深色卡片风格，强制深色外观避免系统浅色模式下出现白底
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        # 「我的 → 车辆照片」用 UIImagePickerController 选图。
+        # 不声明用途时系统会直接终止 App，必须配。
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 用于选择一张车辆照片展示在首页，不会读取其他照片。

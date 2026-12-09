@@ -1,0 +1,365 @@
+//
+//  ProfileView.swift
+//  CheryCarApp
+//
+//  我的：账号信息、偏好设置、诊断信息、退出登录。
+//
+//  刻意不提供「会话导出」：导出的 token 文件等同于车钥匙，
+//  存在泄露后无法撤销的风险。会话只存 Keychain / App 私有容器。
+//
+
+import SwiftUI
+import CheryVehicleSDK
+
+struct ProfileView: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.appAccent) private var accent
+
+    @State private var showPhotoPicker = false
+    @State private var showLogoutConfirm = false
+    @State private var showAbout = false
+    @State private var showDiagnostics = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                accountCard
+                preferenceCard
+                diagnosticsCard
+                aboutCard
+                logoutButton
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .background(Color.appBackground.ignoresSafeArea())
+        .navigationTitle("我的")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPhotoPicker) {
+            PhotoPicker { image in
+                app.setVehiclePhoto(image)
+            }
+        }
+        .sheet(isPresented: $showAbout) {
+            AboutSheet()
+        }
+        .sheet(isPresented: $showDiagnostics) {
+            DiagnosticsSheet()
+        }
+        .confirmationDialog(
+            Text("退出登录"),
+            isPresented: $showLogoutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("退出登录", role: .destructive) {
+                Task { await app.logout() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("退出后需要重新登录。本机保存的待确认命令也会一并清除。")
+        }
+    }
+
+    // MARK: - 账号
+
+    private var accountCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 0) {
+                MenuRow(icon: "car.fill", title: "已绑定车辆", value: "\(app.vehicles.count) 台")
+                Divider().overlay(Color.appStroke)
+                MenuRow(icon: "cpu", title: "当前平台", value: app.platformName)
+                Divider().overlay(Color.appStroke)
+                MenuRow(icon: "number", title: "VIN 尾号", value: app.vinTail)
+            }
+        }
+    }
+
+    // MARK: - 偏好
+
+    private var preferenceCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 0) {
+                MenuRow(
+                    icon: "paintpalette",
+                    title: "主题皮肤",
+                    value: app.theme.rawValue
+                ) { cycleTheme() }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "photo",
+                    title: "车辆照片",
+                    value: app.vehiclePhoto == nil ? "使用默认车形" : "已自定义"
+                ) { showPhotoPicker = true }
+
+                if app.vehiclePhoto != nil {
+                    Divider().overlay(Color.appStroke)
+                    MenuRow(icon: "trash", title: "恢复默认车形") {
+                        app.setVehiclePhoto(nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cycleTheme() {
+        let all = AppState.Theme.allCases
+        guard let index = all.firstIndex(of: app.theme) else { return }
+        app.theme = all[(index + 1) % all.count]
+    }
+
+    // MARK: - 诊断
+
+    private var diagnosticsCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 0) {
+                MenuRow(
+                    icon: "doc.text.magnifyingglass",
+                    title: "诊断日志",
+                    value: "\(app.pendingTickets.count) 条"
+                ) { showDiagnostics = true }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "clock.arrow.circlepath",
+                    title: "车况上报时间",
+                    value: app.reportTime
+                )
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "exclamationmark.triangle",
+                    title: "未实车验证的功能",
+                    value: "查看"
+                ) { showAbout = true }
+            }
+        }
+    }
+
+    // MARK: - 关于
+
+    private var aboutCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 0) {
+                MenuRow(icon: "info.circle", title: "关于本 App", value: "v1.0") {
+                    showAbout = true
+                }
+                Divider().overlay(Color.appStroke)
+                MenuRow(icon: "shield.lefthalf.filled", title: "免责声明", value: "查看") {
+                    showAbout = true
+                }
+            }
+        }
+    }
+
+    private var logoutButton: some View {
+        Button {
+            showLogoutConfirm = true
+        } label: {
+            HStack {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                Text("退出登录")
+            }
+            .font(.subheadline)
+            .foregroundStyle(.red)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(Color.appCard, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+}
+
+// MARK: - 照片选择
+
+private struct PhotoPicker: UIViewControllerRepresentable {
+    let completion: (UIImage?) -> Void
+    @Environment(\.presentationMode) private var presentationMode
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let parent: PhotoPicker
+        init(_ parent: PhotoPicker) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let image = info[.originalImage] as? UIImage
+            parent.completion(image)
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.completion(nil)
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+    }
+}
+
+// MARK: - 诊断日志
+
+private struct DiagnosticsSheet: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if app.pendingTickets.isEmpty {
+                        Text("暂无待确认命令。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(app.pendingTickets.indices, id: \.self) { index in
+                            let ticket = app.pendingTickets[index]
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(ticket.action)
+                                    .font(.subheadline.bold())
+                                Text("VIN 尾号 \(String(ticket.vin.suffix(4)))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text("seq：\(ticket.seq.isEmpty ? "（服务端未返回）" : ticket.seq)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text("平台：\(ticket.platform == 1 ? "DTSP" : "NTSP")")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Button("查询回执") {
+                                        Task { await app.queryReceipt(ticket) }
+                                    }
+                                    .disabled(app.busy || ticket.seq.isEmpty)
+                                    Button("移除", role: .destructive) {
+                                        app.dismissTicket(ticket)
+                                    }
+                                }
+                                .font(.footnote)
+                                .buttonStyle(.borderless)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+
+                    Text("这些命令可能已送达车辆。查询回执不会重发指令。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("诊断日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+// MARK: - 关于与免责
+
+private struct AboutSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("奇瑞车控")
+                            .font(.title3.bold())
+                        Text("版本 1.0 · 非官方客户端")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    section("免责声明") {
+                        Text("""
+                        本 App 与奇瑞汽车无任何隶属或授权关系，仅为个人自用工具。
+                        使用的协议参数来自公开客户端，属于逆向工程的产物，
+                        奇瑞服务端随时可能调整接口导致功能失效。
+                        """)
+                    }
+
+                    section("未实车验证的功能") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach([
+                                "解锁（会真实打开车门）",
+                                "关闭发动机",
+                                "空调开启 / 关闭",
+                                "鸣笛闪灯寻车",
+                                "车窗通风"
+                            ], id: \.self) { item in
+                                HStack(alignment: .top, spacing: 6) {
+                                    Text("·")
+                                    Text(item)
+                                }
+                                .font(.subheadline)
+                            }
+                        }
+                    }
+
+                    section("数据与隐私") {
+                        Text("""
+                        账号密码与验证码从不落盘。登录会话保存在本机钥匙串
+                        （钥匙串不可用时降级为 App 私有容器内的 0600 权限文件），
+                        不参与 iCloud 同步，也不随备份迁移到其他设备。
+                        本 App 不提供会话导出功能。
+                        """)
+                    }
+
+                    section("控制安全") {
+                        Text("""
+                        任何情况下都不会自动重发指令。网络异常时会保留票据，
+                        请先查询回执或确认车辆实际状态，不要重复点击。
+                        """)
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("关于")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline.bold())
+            content()
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+}

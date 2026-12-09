@@ -1,0 +1,407 @@
+//
+//  HomeView.swift
+//  CheryCarApp
+//
+//  首页：车辆状态概览 + 快捷控制。
+//  所有车控都必须经过用户点击 + 二次确认才会发送。
+//
+
+import SwiftUI
+import CheryVehicleSDK
+
+/// 一次待确认的车控动作
+struct ControlAction: Identifiable {
+    let id = UUID()
+    let title: String
+    let detail: String
+    let unverified: Bool
+    let perform: () async -> Void
+}
+
+struct HomeView: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.appAccent) private var accent
+    @State private var pending: ControlAction?
+    @State private var showAirSheet = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                header
+                vehicleCard
+                quickControlCard
+                if !app.pendingTickets.isEmpty { ticketCard }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .background(Color.appBackground.ignoresSafeArea())
+        .refreshable { await app.refreshState() }
+        .overlay { busyOverlay }
+        .confirmationDialog(
+            Text(pending?.title ?? ""),
+            isPresented: Binding(
+                get: { pending != nil },
+                set: { if !$0 { pending = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pending
+        ) { action in
+            Button(action.title, role: action.unverified ? .destructive : nil) {
+                let work = action.perform
+                pending = nil
+                Task { await work() }
+            }
+            Button("取消", role: .cancel) { pending = nil }
+        } message: { action in
+            Text(action.detail)
+        }
+        .sheet(isPresented: $showAirSheet) {
+            AirTemperatureSheet(temperature: app.airTemperature) { temperature in
+                showAirSheet = false
+                app.airTemperature = temperature
+                confirm(ControlAction(
+                    title: "空调开启 \(temperature)℃",
+                    detail: "制冷 \(temperature)℃，持续 5 分钟。该组合未经本 SDK 实车验证。",
+                    unverified: true
+                ) { await app.air(on: true) })
+            } cancel: {
+                showAirSheet = false
+            }
+        }
+    }
+
+    private var busyOverlay: some View {
+        Group {
+            if app.busy {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(app.busyText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+    }
+
+    // MARK: - 顶部
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(app.vehicleName)
+                .font(.largeTitle.bold())
+            HStack(spacing: 10) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 7, height: 7)
+                    Text("VIN ···· \(app.vinTail)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let hours = app.snapshotHoursAgo {
+                    Text("更新于 \(hours) 小时前")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if app.vehicles.count > 1 {
+                Picker("选择车辆", selection: $app.selectedVIN) {
+                    Text("请选择").tag("")
+                    ForEach(app.vehicles.indices, id: \.self) { index in
+                        let car = app.vehicles[index]
+                        let name = car["vehicleName"].text.isEmpty ? "未命名" : car["vehicleName"].text
+                        Text("\(name)（\(String(car["vin"].text.suffix(4)))）")
+                            .tag(car["vin"].text)
+                    }
+                }
+                .onChange(of: app.selectedVIN) { _ in
+                    Task { await app.refreshState() }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 车辆卡片
+
+    private var vehicleCard: some View {
+        Card {
+            VStack(spacing: 16) {
+                vehicleArt
+
+                if app.rangeMetrics.isEmpty {
+                    Text("暂无续航数据")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(app.rangeMetrics) { metric in
+                            RangeColumn(metric: metric)
+                        }
+                    }
+                }
+
+                Divider().overlay(Color.appStroke)
+
+                HStack {
+                    InfoRow("累计里程", "\(app.metricOdometer) km")
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var vehicleArt: some View {
+        if let photo = app.vehiclePhoto {
+            Image(uiImage: photo)
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else {
+            Image(systemName: "car.side.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 88)
+                .foregroundStyle(accent)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - 快捷控制
+
+    private var quickControlCard: some View {
+        Card {
+            VStack(spacing: 16) {
+                SectionHeader(
+                    title: "快捷控制",
+                    trailing: app.tyreSummary,
+                    onTap: { app.tab = .vehicle }
+                )
+
+                HStack(spacing: 4) {
+                    RoundControl(
+                        icon: app.doorLocked == false ? "lock.open.fill" : "lock.fill",
+                        title: "车锁",
+                        state: doorText,
+                        active: app.doorLocked == true
+                    ) { confirmLockAction() }
+
+                    RoundControl(
+                        icon: "light.beacon.max.fill",
+                        title: "闪灯鸣笛",
+                        state: "寻车"
+                    ) {
+                        confirm(ControlAction(
+                            title: "鸣笛闪灯",
+                            detail: "车辆将鸣笛并闪烁灯光。车辆需联网，该指令未经本 SDK 实车验证。",
+                            unverified: true
+                        ) { await app.findCar() })
+                    }
+
+                    RoundControl(
+                        icon: "power",
+                        title: "发动机",
+                        state: engineText,
+                        active: app.engineRunning == true
+                    ) { confirmEngineAction() }
+
+                    RoundControl(
+                        icon: "arrow.up.arrow.down",
+                        title: "车窗",
+                        state: app.windowKnown ? "有上报" : "未知"
+                    ) { app.tab = .vehicle }
+                }
+            }
+        }
+    }
+
+    private var doorText: String {
+        switch app.doorLocked {
+        case .some(true): return "已锁车"
+        case .some(false): return "已解锁"
+        case .none: return "未知"
+        }
+    }
+
+    private var engineText: String {
+        switch app.engineRunning {
+        case .some(true): return "运行中"
+        case .some(false): return "已熄火"
+        case .none: return "未知"
+        }
+    }
+
+    private func confirmLockAction() {
+        if app.doorLocked == false {
+            confirm(ControlAction(
+                title: "锁车",
+                detail: "将向车辆发送一次锁车指令。",
+                unverified: false
+            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } })
+        } else {
+            confirm(ControlAction(
+                title: "解锁",
+                detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
+                unverified: true
+            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } })
+        }
+    }
+
+    private func confirmEngineAction() {
+        if app.engineRunning == true {
+            confirm(ControlAction(
+                title: "关闭发动机",
+                detail: "该指令未经本 SDK 实车验证。",
+                unverified: true
+            ) { await app.perform("关闭发动机") { try await $0.stopEngine(vin: $1, allowUnverified: true) } })
+        } else {
+            confirm(ControlAction(
+                title: "启动发动机",
+                detail: "发动机将运行 15 分钟后自动熄火。请确认车辆周围安全。",
+                unverified: false
+            ) { await app.perform("启动发动机") { try await $0.startEngine(minutes: 15, vin: $1) } })
+        }
+    }
+
+    // MARK: - 待确认票据
+
+    private var ticketCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "待确认命令")
+                ForEach(app.pendingTickets.indices, id: \.self) { index in
+                    let ticket = app.pendingTickets[index]
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(ticket.action)
+                            .font(.subheadline.bold())
+                        Text("VIN 尾号 \(String(ticket.vin.suffix(4))) · seq \(ticket.seq.isEmpty ? "（服务端未返回）" : ticket.seq)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("查询回执") {
+                                Task { await app.queryReceipt(ticket) }
+                            }
+                            .disabled(app.busy || ticket.seq.isEmpty)
+                            Button("移除", role: .destructive) {
+                                app.dismissTicket(ticket)
+                            }
+                        }
+                        .font(.footnote)
+                        .buttonStyle(.borderless)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 10))
+                }
+                Text("这些命令可能已送达车辆。请先查询回执或确认车辆实际状态，不要重复发送。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func confirm(_ action: ControlAction) {
+        pending = action
+    }
+}
+
+// MARK: - 续航列
+
+private struct RangeColumn: View {
+    let metric: AppState.RangeMetric
+    @Environment(\.appAccent) private var accent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: metric.icon)
+                    .font(.caption2)
+                Text(metric.label)
+                    .font(.caption)
+            }
+            .foregroundStyle(.secondary)
+
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(metric.value)
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                Text(metric.unit)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let progress = metric.progress {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.appStroke)
+                        Capsule()
+                            .fill(accent)
+                            .frame(width: max(4, geometry.size.width * CGFloat(progress)))
+                    }
+                }
+                .frame(height: 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - 空调温度选择
+
+struct AirTemperatureSheet: View {
+    let temperature: Int
+    let confirm: (Int) -> Void
+    let cancel: () -> Void
+    @State private var draft: Int = 24
+    @Environment(\.appAccent) private var accent
+
+    private let range = Array(16...32)
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+                Text("\(draft)°C")
+                    .font(.system(size: 56, weight: .semibold, design: .rounded))
+                    .foregroundStyle(accent)
+
+                Picker("温度", selection: $draft) {
+                    ForEach(range, id: \.self) { value in
+                        Text("\(value)°C").tag(value)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .frame(height: 160)
+
+                Text("开启空调时会按此温度下发，制冷持续 5 分钟。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+
+                Spacer()
+            }
+            .padding(.top, 28)
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("空调温度")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("取消", action: cancel)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("确定") { confirm(draft) }
+                }
+            }
+            .onAppear { draft = temperature }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
