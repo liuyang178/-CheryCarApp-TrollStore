@@ -2,7 +2,7 @@
 //  VehicleDetailView.swift
 //  CheryCarApp
 //
-//  车辆页：车辆信息、状态入口、四轮胎压、车窗控制、行程记录。
+//  车辆页：车辆信息、状态入口、四轮胎压、车辆定位、行程记录。
 //
 
 import SwiftUI
@@ -11,6 +11,7 @@ import CheryVehicleSDK
 struct VehicleDetailView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.appAccent) private var accent
+    @Environment(\.openURL) private var openURL
     @State private var pending: ControlAction?
     @State private var showAirSheet = false
 
@@ -20,7 +21,7 @@ struct VehicleDetailView: View {
                 summaryCard
                 entryGrid
                 tyreCard
-                windowCard
+                locationCard
                 tripCard
             }
             .padding(.horizontal, 16)
@@ -97,8 +98,10 @@ struct VehicleDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(app.vehicleName)
+                    Text(app.displayVehicleName)
                         .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text("VIN ···· \(app.vinTail)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -236,62 +239,100 @@ struct VehicleDetailView: View {
         return "4 个轮胎均已上报"
     }
 
-    // MARK: - 车窗
+    // MARK: - 车辆定位
 
-    private var windowCard: some View {
+    private var locationCard: some View {
         Card {
             VStack(spacing: 12) {
                 SectionHeader(
-                    title: "车窗",
-                    trailing: app.windowKnown ? "有上报值" : "无上报"
+                    title: "车辆定位",
+                    trailing: app.vehicleCoordinate == nil ? "无上报" : "已上报"
                 )
 
-                LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-                    spacing: 10
-                ) {
-                    ForEach(app.windowItems) { item in
-                        HStack {
-                            Text(item.label)
-                                .font(.subheadline)
-                            Spacer()
-                            Text(item.rawValue == "—" ? "未知" : "原码 \(item.rawValue)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 10))
-                    }
+                HStack(spacing: 10) {
+                    coordinateTile("纬度", value: latitudeText)
+                    coordinateTile("经度", value: longitudeText)
                 }
 
                 HStack(spacing: 10) {
-                    windowButton("关窗", icon: "arrow.down", mode: "close")
-                    windowButton("通风", icon: "wind", mode: "vent")
-                    windowButton("开窗", icon: "arrow.up", mode: "open")
+                    Button {
+                        Task { await app.refreshState() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.clockwise")
+                            Text("刷新车况")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .disabled(app.busy)
+
+                    Button {
+                        openInMaps()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "map")
+                            Text("在地图中打开")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .disabled(app.vehicleCoordinate == nil)
                 }
+
+                Text("""
+                坐标来自云端车况快照（上报时间 \(app.reportTime)），不是实时位置。\
+                定位刷新指令当前车型不支持，只能读取车辆最近一次上报的位置。\
+                坐标系未在协议中承诺，地图上可能有偏移。\
+                若长期显示「未上报」，说明该车型车况没有返回坐标字段，请到仓库反馈。
+                """)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 
-    private func windowButton(_ title: String, icon: String, mode: String) -> some View {
-        Button {
-            pending = ControlAction(
-                title: title,
-                detail: "整车\(title)，不支持单窗控制。车辆可能因电源或发动机状态拒绝该指令。",
-                unverified: false
-            ) { await app.window(mode, title: title) }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                Text(title)
-            }
-            .font(.subheadline)
-            .foregroundStyle(accent)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12))
+    private func coordinateTile(_ label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.subheadline.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var latitudeText: String {
+        guard let coordinate = app.vehicleCoordinate else { return "未上报" }
+        return String(format: "%.6f", coordinate.latitude)
+    }
+
+    private var longitudeText: String {
+        guard let coordinate = app.vehicleCoordinate else { return "未上报" }
+        return String(format: "%.6f", coordinate.longitude)
+    }
+
+    /// 用系统地图打开坐标点。
+    private func openInMaps() {
+        guard let coordinate = app.vehicleCoordinate else { return }
+        // 中文要做百分号编码，否则 URL(string:) 会返回 nil。
+        let query = "车辆位置".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "car"
+        let text = "https://maps.apple.com/?ll=\(coordinate.latitude),\(coordinate.longitude)&q=\(query)"
+        guard let url = URL(string: text) else { return }
+        openURL(url)
     }
 
     // MARK: - 行程

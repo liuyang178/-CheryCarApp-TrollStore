@@ -34,6 +34,8 @@ final class AppState: ObservableObject {
             vehiclePhotoName = nil
             UserDefaults.standard.removeObject(forKey: Self.photoKey)
         }
+        // 初始化赋值不会触发 didSet，这里手动载入一次自定义车辆名。
+        loadVehicleNickname()
     }
 
     /// 删除旧版 JPEG 车辆照片文件。
@@ -46,7 +48,9 @@ final class AppState: ObservableObject {
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var vehicles: [JSON] = []
-    @Published var selectedVIN: String = ""
+    @Published var selectedVIN: String = "" {
+        didSet { loadVehicleNickname() }
+    }
 
     @Published private(set) var state: JSON?
     @Published private(set) var pendingTickets: [CommandTicket] = []
@@ -131,9 +135,44 @@ final class AppState: ObservableObject {
     }
 
     /// 车型名，缺省时回退到「我的车」。
+    /// 服务端返回的 vehicleName 可能带换行或内部代号，这里压成单行。
     var vehicleName: String {
-        let name = selectedVehicle?["vehicleName"].text ?? ""
+        let name = (selectedVehicle?["vehicleName"].text ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "我的车" : name
+    }
+
+    /// 首页 / 车辆页显示的车辆名：用户自定义昵称优先，否则用服务端名称。
+    var displayVehicleName: String {
+        if let nickname = vehicleNickname, !nickname.isEmpty { return nickname }
+        return vehicleName
+    }
+
+    /// 读取当前 VIN 的自定义车辆名。
+    private func loadVehicleNickname() {
+        guard !selectedVIN.isEmpty else {
+            vehicleNickname = nil
+            return
+        }
+        vehicleNickname = UserDefaults.standard.string(forKey: Self.nicknameKey(selectedVIN))
+    }
+
+    /// 设置当前 VIN 的自定义车辆名；传 nil 或空串表示恢复服务端名称。
+    func setVehicleNickname(_ value: String?) {
+        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !selectedVIN.isEmpty else {
+            notice = "请先选择车辆"
+            return
+        }
+        if trimmed.isEmpty {
+            vehicleNickname = nil
+            UserDefaults.standard.removeObject(forKey: Self.nicknameKey(selectedVIN))
+        } else {
+            vehicleNickname = trimmed
+            UserDefaults.standard.set(trimmed, forKey: Self.nicknameKey(selectedVIN))
+        }
     }
 
     /// VIN 尾号，用于界面展示（不展示完整 VIN）。
@@ -181,12 +220,17 @@ final class AppState: ObservableObject {
     /// 用户自定义车辆照片的文件名（存在 App 私有容器内），nil 表示用内置车图。
     @Published private(set) var vehiclePhotoName: String?
 
+    /// 用户自定义车辆名（按 VIN 保存），nil 表示用服务端返回的名称。
+    @Published private(set) var vehicleNickname: String?
+
     /// 四轮胎压卡片是否展开。
     @Published var tyresExpanded = true
 
     private static let themeKey = "app.theme"
     private static let photoKey = "app.vehiclePhoto"
     private static let legacyPhotoName = "vehicle-photo.jpg"
+
+    private static func nicknameKey(_ vin: String) -> String { "app.vehicleNickname.\(vin)" }
 
     /// 内置的透明底车辆图（Assets.xcassets → VehicleArt）。
     /// 透明 PNG 在任何主题下都只显示车身，不会出现白底或白边。
@@ -341,6 +385,33 @@ final class AppState: ObservableObject {
             WindowItem(id: "lr", label: "左后", rawValue: text("leftRearWindowState")),
             WindowItem(id: "rr", label: "右后", rawValue: text("rightRearWindowState"))
         ]
+    }
+
+    // MARK: - 车辆定位
+
+    struct VehicleCoordinate {
+        let latitude: Double
+        let longitude: Double
+    }
+
+    /// 车况里的经纬度。各平台字段名不一致，逐个尝试。
+    /// 注意：这是云端快照里的坐标，坐标系未在协议里承诺，
+    /// 直接丢给地图可能有几十到几百米偏移。
+    var vehicleCoordinate: VehicleCoordinate? {
+        let latKeys = ["lat", "latitude", "gpsLat", "latValue", "latitudeValue"]
+        let lonKeys = ["lon", "lng", "longitude", "gpsLon", "lonValue", "longitudeValue"]
+        guard let lat = latKeys.compactMap({ number($0) }).first,
+              let lon = lonKeys.compactMap({ number($0) }).first,
+              abs(lat) <= 90, abs(lon) <= 180,
+              !(lat == 0 && lon == 0)
+        else { return nil }
+        return VehicleCoordinate(latitude: lat, longitude: lon)
+    }
+
+    /// 坐标文本，保留 6 位小数（定位精度约 0.1 米）。
+    var coordinateText: String {
+        guard let coordinate = vehicleCoordinate else { return "未上报" }
+        return String(format: "%.6f, %.6f", coordinate.latitude, coordinate.longitude)
     }
 
     /// 快照距今分钟数。`time` 是车辆上报时间，不是本机刷新时间。

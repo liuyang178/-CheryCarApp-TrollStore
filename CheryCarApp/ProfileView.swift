@@ -14,11 +14,24 @@ import CheryVehicleSDK
 struct ProfileView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.appAccent) private var accent
+    @Environment(\.openURL) private var openURL
 
     @State private var showPhotoPicker = false
     @State private var showLogoutConfirm = false
     @State private var showAbout = false
     @State private var showDiagnostics = false
+    @State private var showNameEditor = false
+
+    /// 项目仓库地址，「有问题联系我仓库」直接跳这里。
+    private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
+
+    /// 版本号从 Info.plist 读取，改 project.yml 的 MARKETING_VERSION 即可，不用改代码。
+    private var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "v\(short) (\(build))"
+    }
 
     var body: some View {
         ScrollView {
@@ -46,6 +59,14 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showDiagnostics) {
             DiagnosticsSheet()
+        }
+        .sheet(isPresented: $showNameEditor) {
+            VehicleNameSheet(
+                current: app.displayVehicleName,
+                serverName: app.vehicleName
+            ) { newName in
+                app.setVehicleNickname(newName)
+            }
         }
         .confirmationDialog(
             Text("退出登录"),
@@ -85,6 +106,14 @@ struct ProfileView: View {
                     title: "主题皮肤",
                     value: app.theme.rawValue
                 ) { cycleTheme() }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "textformat",
+                    title: "车辆名称",
+                    value: app.vehicleNickname == nil ? "默认" : "已自定义"
+                ) { showNameEditor = true }
 
                 Divider().overlay(Color.appStroke)
 
@@ -132,10 +161,12 @@ struct ProfileView: View {
                 Divider().overlay(Color.appStroke)
 
                 MenuRow(
-                    icon: "exclamationmark.triangle",
-                    title: "未实车验证的功能",
-                    value: "查看"
-                ) { showAbout = true }
+                    icon: "exclamationmark.bubble",
+                    title: "有问题联系我仓库",
+                    value: "GitHub"
+                ) {
+                    if let url = Self.repositoryURL { openURL(url) }
+                }
             }
         }
     }
@@ -145,7 +176,7 @@ struct ProfileView: View {
     private var aboutCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 0) {
-                MenuRow(icon: "info.circle", title: "关于本 App", value: "v1.0") {
+                MenuRow(icon: "info.circle", title: "关于本 App", value: versionText) {
                     showAbout = true
                 }
                 Divider().overlay(Color.appStroke)
@@ -170,6 +201,56 @@ struct ProfileView: View {
             .padding(.vertical, 15)
             .background(Color.appCard, in: RoundedRectangle(cornerRadius: 16))
         }
+    }
+}
+
+// MARK: - 车辆名称编辑
+
+private struct VehicleNameSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.appAccent) private var accent
+
+    let current: String
+    let serverName: String
+    let onSave: (String?) -> Void
+
+    @State private var draft: String = ""
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("首页和车辆页显示的名称。留空保存则恢复服务端返回的名称。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                TextField("例如：风云A8L", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .disableAutocorrection(true)
+
+                Text("服务端名称：\(serverName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+            }
+            .padding(16)
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("车辆名称")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("保存") {
+                        onSave(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft)
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+            }
+            .onAppear { draft = current }
+        }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -280,6 +361,16 @@ private struct DiagnosticsSheet: View {
 
 private struct AboutSheet: View {
     @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.openURL) private var openURL
+
+    private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
+
+    private var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "版本 \(short) (\(build)) · 非官方客户端"
+    }
 
     var body: some View {
         NavigationView {
@@ -288,9 +379,30 @@ private struct AboutSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("奇瑞车控")
                             .font(.title3.bold())
-                        Text("版本 1.0 · 非官方客户端")
+                        Text(versionText)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                    }
+
+                    section("有问题联系我仓库") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("""
+                            功能报错、车型不支持、界面有问题，都请到仓库提 Issue，
+                            附上车况截图和平台名（NTSP / DTSP / STSP）更容易定位。
+                            """)
+                            if let url = Self.repositoryURL {
+                                Button {
+                                    openURL(url)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "link")
+                                        Text("github.com/liuyang178/-CheryCarApp-TrollStore")
+                                            .underline()
+                                    }
+                                    .font(.subheadline)
+                                }
+                            }
+                        }
                     }
 
                     section("免责声明") {
@@ -301,14 +413,14 @@ private struct AboutSheet: View {
                         """)
                     }
 
-                    section("未实车验证的功能") {
+                    section("尚未实车验证的功能") {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach([
                                 "解锁（会真实打开车门）",
                                 "关闭发动机",
                                 "空调开启 / 关闭",
                                 "鸣笛闪灯寻车",
-                                "车窗通风"
+                                "车辆定位（仅读取车况坐标）"
                             ], id: \.self) { item in
                                 HStack(alignment: .top, spacing: 6) {
                                     Text("·")

@@ -91,8 +91,10 @@ struct HomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(app.vehicleName)
+            Text(app.displayVehicleName)
                 .font(.largeTitle.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
                     Circle()
@@ -113,7 +115,11 @@ struct HomeView: View {
                     Text("请选择").tag("")
                     ForEach(app.vehicles.indices, id: \.self) { index in
                         let car = app.vehicles[index]
-                        let name = car["vehicleName"].text.isEmpty ? "未命名" : car["vehicleName"].text
+                        let raw = car["vehicleName"].text
+                        let name = raw.isEmpty
+                            ? "未命名"
+                            : raw.replacingOccurrences(of: "\n", with: " ")
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
                         Text("\(name)（\(String(car["vin"].text.suffix(4)))）")
                             .tag(car["vin"].text)
                     }
@@ -215,9 +221,9 @@ struct HomeView: View {
                     ) { confirmEngineAction() }
 
                     RoundControl(
-                        icon: "arrow.up.arrow.down",
-                        title: "车窗",
-                        state: app.windowKnown ? "有上报" : "未知"
+                        icon: "location.fill",
+                        title: "定位",
+                        state: app.vehicleCoordinate == nil ? "未知" : "已上报"
                     ) { app.tab = .vehicle }
                 }
             }
