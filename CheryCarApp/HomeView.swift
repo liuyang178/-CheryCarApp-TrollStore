@@ -159,12 +159,13 @@ struct HomeView: View {
 
     @ViewBuilder
     private var vehicleArt: some View {
-        if let photo = app.vehiclePhoto {
-            Image(uiImage: photo)
+        if let image = app.vehicleDisplayImage {
+            // 透明底车图：不加背景、不裁圆角，任何主题下都只显示车身。
+            Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
                 .frame(maxHeight: 190)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(maxWidth: .infinity)
         } else {
             Image(systemName: "car.side.fill")
                 .resizable()

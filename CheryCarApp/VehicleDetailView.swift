@@ -79,12 +79,12 @@ struct VehicleDetailView: View {
     private var summaryCard: some View {
         Card {
             HStack(spacing: 14) {
-                if let photo = app.vehiclePhoto {
-                    Image(uiImage: photo)
+                if let image = app.vehicleDisplayImage {
+                    // 透明底车图：不加底色、不裁圆角，只显示车身。
+                    Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 96, height: 68)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .frame(width: 112, height: 68)
                 } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10)

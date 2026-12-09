@@ -91,12 +91,12 @@ struct ProfileView: View {
                 MenuRow(
                     icon: "photo",
                     title: "车辆照片",
-                    value: app.vehiclePhoto == nil ? "使用默认车形" : "已自定义"
+                    value: app.vehiclePhoto == nil ? "使用内置车图" : "已自定义"
                 ) { showPhotoPicker = true }
 
                 if app.vehiclePhoto != nil {
                     Divider().overlay(Color.appStroke)
-                    MenuRow(icon: "trash", title: "恢复默认车形") {
+                    MenuRow(icon: "trash", title: "恢复内置车图") {
                         app.setVehiclePhoto(nil)
                     }
                 }

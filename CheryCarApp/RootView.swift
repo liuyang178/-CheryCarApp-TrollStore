@@ -23,6 +23,9 @@ struct RootView: View {
             }
         }
         .animation(.default, value: app.phase)
+        // 主题决定外观：白色主题 → 浅色外观，其余 → 深色外观。
+        // 放在最外层，登录页和三个 Tab 一起跟随。
+        .preferredColorScheme(app.theme.colorScheme)
         .alert("提示", isPresented: Binding(
             get: { app.notice != nil },
             set: { if !$0 { app.notice = nil } }
@@ -61,6 +64,5 @@ struct MainTabView: View {
         .background(Color.appBackground.ignoresSafeArea())
         // 主题强调色通过 Environment 下发，切换皮肤时所有组件自动跟随
         .environment(\.appAccent, app.theme.accent)
-        .preferredColorScheme(.dark)
     }
 }

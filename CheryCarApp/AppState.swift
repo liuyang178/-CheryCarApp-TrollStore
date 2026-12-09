@@ -27,6 +27,19 @@ final class AppState: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: Self.themeKey)
         theme = Theme(rawValue: saved ?? "") ?? .iceBlue
         vehiclePhotoName = UserDefaults.standard.string(forKey: Self.photoKey)
+        // 旧版本把车辆照片存成 JPEG，透明区域会被压成白色（也就是首页那块白底）。
+        // 升级后直接作废旧图，回到内置的透明车图；用户可重新选一张。
+        if vehiclePhotoName == Self.legacyPhotoName {
+            Self.removeLegacyPhoto()
+            vehiclePhotoName = nil
+            UserDefaults.standard.removeObject(forKey: Self.photoKey)
+        }
+    }
+
+    /// 删除旧版 JPEG 车辆照片文件。
+    private static func removeLegacyPhoto() {
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: base.appendingPathComponent(legacyPhotoName))
     }
 
     // MARK: - 发布状态
@@ -143,12 +156,21 @@ final class AppState: ObservableObject {
     enum Theme: String, CaseIterable {
         case iceBlue = "冰蓝"
         case graphite = "石墨"
+        case white = "白色"
 
         var accent: Color {
             switch self {
             case .iceBlue: return Color(red: 0.325, green: 0.839, blue: 0.608)
             case .graphite: return Color(red: 0.478, green: 0.647, blue: 0.973)
+            // 白色主题是浅色底，原来的亮绿对比度不够，换成更深的绿。
+            case .white: return Color(red: 0.055, green: 0.600, blue: 0.420)
             }
+        }
+
+        /// 主题对应的系统外观：白色主题用浅色外观，其余用深色外观。
+        /// 背景/卡片/文字色都是外观感知颜色（见 Components.swift），切外观即可整体变白。
+        var colorScheme: ColorScheme {
+            self == .white ? .light : .dark
         }
     }
 
@@ -156,7 +178,7 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey) }
     }
 
-    /// 用户自定义车辆照片的文件名（存在 App 私有容器内），nil 表示用车形图标。
+    /// 用户自定义车辆照片的文件名（存在 App 私有容器内），nil 表示用内置车图。
     @Published private(set) var vehiclePhotoName: String?
 
     /// 四轮胎压卡片是否展开。
@@ -164,11 +186,18 @@ final class AppState: ObservableObject {
 
     private static let themeKey = "app.theme"
     private static let photoKey = "app.vehiclePhoto"
+    private static let legacyPhotoName = "vehicle-photo.jpg"
 
-    /// 车辆照片的本地文件 URL。
+    /// 内置的透明底车辆图（Assets.xcassets → VehicleArt）。
+    /// 透明 PNG 在任何主题下都只显示车身，不会出现白底或白边。
+    var vehicleArt: UIImage? {
+        UIImage(named: "VehicleArt")
+    }
+
+    /// 车辆照片的本地文件 URL（PNG，保留透明通道）。
     private var photoURL: URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("vehicle-photo.jpg")
+        return base.appendingPathComponent("vehicle-photo.png")
     }
 
     var vehiclePhoto: UIImage? {
@@ -179,7 +208,13 @@ final class AppState: ObservableObject {
         return image
     }
 
-    /// 保存用户选择的车辆照片（会压缩，避免占满空间）。
+    /// 首页/车辆页实际展示的车辆图：自定义照片优先，否则用内置透明车图。
+    var vehicleDisplayImage: UIImage? {
+        vehiclePhoto ?? vehicleArt
+    }
+
+    /// 保存用户选择的车辆照片。
+    /// 必须存 PNG：JPEG 不支持 alpha，透明底会被压成白色。
     func setVehiclePhoto(_ image: UIImage?) {
         guard let image else {
             try? FileManager.default.removeItem(at: photoURL)
@@ -188,7 +223,7 @@ final class AppState: ObservableObject {
             return
         }
         let resized = image.resized(maxSide: 1400)
-        guard let data = resized.jpegData(compressionQuality: 0.85) else {
+        guard let data = resized.pngData() else {
             notice = "照片处理失败"
             return
         }
@@ -198,7 +233,7 @@ final class AppState: ObservableObject {
             values.isExcludedFromBackup = true
             var url = photoURL
             try? url.setResourceValues(values)
-            vehiclePhotoName = "vehicle-photo.jpg"
+            vehiclePhotoName = "vehicle-photo.png"
             UserDefaults.standard.set(vehiclePhotoName, forKey: Self.photoKey)
         } catch {
             notice = "保存照片失败：\(error.localizedDescription)"
@@ -723,12 +758,16 @@ final class AppState: ObservableObject {
 
 extension UIImage {
     /// 等比缩放到最长边不超过 maxSide，避免原图占满存储。
+    /// 必须保留透明通道：opaque 为 true 时透明底会被填成黑色/白色。
     func resized(maxSide: CGFloat) -> UIImage {
         let longest = max(size.width, size.height)
         guard longest > maxSide, longest > 0 else { return self }
-        let scale = maxSide / longest
-        let target = CGSize(width: size.width * scale, height: size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: target)
+        let ratio = maxSide / longest
+        let target = CGSize(width: size.width * ratio, height: size.height * ratio)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.opaque = false
+        format.scale = scale
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
         return renderer.image { _ in
             draw(in: CGRect(origin: .zero, size: target))
         }

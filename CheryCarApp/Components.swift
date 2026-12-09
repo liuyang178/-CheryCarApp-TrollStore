@@ -7,14 +7,40 @@
 //
 
 import SwiftUI
+import UIKit
 
 // MARK: - 主题色
 
 extension Color {
-    static let appBackground = Color(red: 0.043, green: 0.055, blue: 0.071)
-    static let appCard = Color(red: 0.098, green: 0.118, blue: 0.145)
-    static let appStroke = Color.white.opacity(0.08)
-    static let appSubtle = Color(red: 0.620, green: 0.667, blue: 0.722)
+    /// 外观感知颜色：深色外观取 dark，浅色外观取 light。
+    /// 白色主题只要把 App 切到浅色外观，整套背景/卡片/描边/次要文字就自动变浅，
+    /// 不需要改任何视图代码。
+    private static func adaptive(dark: UIColor, light: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+
+    /// 页面底色：深色近黑，浅色为浅灰白。
+    static let appBackground = adaptive(
+        dark: UIColor(red: 0.043, green: 0.055, blue: 0.071, alpha: 1),
+        light: UIColor(red: 0.949, green: 0.953, blue: 0.969, alpha: 1)
+    )
+    /// 卡片底色：深色为深灰蓝，浅色为纯白。
+    static let appCard = adaptive(
+        dark: UIColor(red: 0.098, green: 0.118, blue: 0.145, alpha: 1),
+        light: UIColor(red: 1, green: 1, blue: 1, alpha: 1)
+    )
+    /// 分隔线 / 进度条底槽。
+    static let appStroke = adaptive(
+        dark: UIColor(white: 1, alpha: 0.08),
+        light: UIColor(white: 0, alpha: 0.08)
+    )
+    /// 次要文字与未激活图标。
+    static let appSubtle = adaptive(
+        dark: UIColor(red: 0.620, green: 0.667, blue: 0.722, alpha: 1),
+        light: UIColor(red: 0.400, green: 0.435, blue: 0.502, alpha: 1)
+    )
     static let appWarn = Color(red: 0.961, green: 0.620, blue: 0.043)
 }
 
