@@ -9,6 +9,37 @@
 import SwiftUI
 import UIKit
 
+// MARK: - SF Symbol 兼容
+
+/// 当前系统上某个 SF Symbol 是否真的存在。
+///
+/// iOS 17 才引入的符号在 iOS 15/16 上 `UIImage(systemName:)` 返回 nil，
+/// SwiftUI 的 `Image(systemName:)` 会静默渲染成空白 —— 表现就是圆钮里什么都没有。
+/// 所以图标名统一走 `SymbolFallback`（见 Shared/WidgetSnapshot.swift）做运行时回退。
+func symbolAvailable(_ name: String) -> Bool {
+    UIImage(systemName: name) != nil
+}
+
+/// 尾门图标名（自动回退到当前系统可用的符号）。
+func tailgateSymbol(open: Bool) -> String {
+    SymbolFallback.tailgate(open: open, isAvailable: symbolAvailable)
+}
+
+/// 寻车闪灯图标名（自动回退）。
+func beaconSymbol() -> String {
+    SymbolFallback.beacon(isAvailable: symbolAvailable)
+}
+
+/// 座椅加热图标名（自动回退）。
+func seatHeatingSymbol() -> String {
+    SymbolFallback.seatHeating(isAvailable: symbolAvailable)
+}
+
+/// 座椅通风图标名（自动回退）。
+func seatVentilationSymbol() -> String {
+    SymbolFallback.seatVentilation(isAvailable: symbolAvailable)
+}
+
 // MARK: - 主题色
 
 extension Color {
@@ -182,12 +213,18 @@ struct RoundControl: View {
                         .font(.title3)
                         .foregroundStyle(active ? accent : Color.appSubtle)
                 }
+                // 横向滑动时每个圆钮只有约 1/4 屏宽，
+                // 4 个字的标题（如「座椅加热」）在窄屏上必须压成一行，否则会撑高整行。
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Text(state)
                     .font(.caption2)
                     .foregroundStyle(active ? accent : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
         }
         .buttonStyle(.plain)

@@ -23,6 +23,7 @@ struct HomeView: View {
     @Environment(\.appAccent) private var accent
     @State private var pending: ControlAction?
     @State private var showAirSheet = false
+    @State private var showSeatSheet: AppState.SeatMode?
 
     var body: some View {
         ScrollView {
@@ -68,6 +69,22 @@ struct HomeView: View {
                 ) { await app.air(on: true) })
             } cancel: {
                 showAirSheet = false
+            }
+        }
+        // 座椅加热 / 通风：先选座位与档位，确认后才发指令。
+        .sheet(item: $showSeatSheet) { mode in
+            SeatControlSheet(mode: mode) { seat, grade in
+                showSeatSheet = nil
+                confirm(ControlAction(
+                    title: "\(seat.label)\(mode.rawValue) \(app.seatGradeText(grade))",
+                    detail: """
+                    将向车辆发送一次座椅\(mode.rawValue)指令。\
+                    功能需车辆硬件支持，以最终回执为准。该指令未经本 SDK 实车验证。
+                    """,
+                    unverified: true
+                ) { await app.seat(seat, mode: mode, grade: grade) })
+            } cancel: {
+                showSeatSheet = nil
             }
         }
     }
@@ -159,6 +176,16 @@ struct HomeView: View {
                     InfoRow("累计里程", "\(app.metricOdometer) km")
                 }
                 .font(.subheadline)
+
+                // 平均油耗：averageFuel 是原始透传字段，单位未在协议中承诺，
+                // 所以只给数值，不替它套 L/100km 之类的单位。缺失时不显示这一行。
+                if let fuel = app.averageFuelText {
+                    Divider().overlay(Color.appStroke)
+                    HStack {
+                        InfoRow("平均油耗", fuel)
+                    }
+                    .font(.subheadline)
+                }
             }
         }
     }
@@ -184,6 +211,84 @@ struct HomeView: View {
 
     // MARK: - 快捷控制
 
+    /// 一个快捷控制圆钮的描述。
+    private struct QuickItem: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let state: String
+        var active: Bool = false
+        let action: () -> Void
+    }
+
+    private var quickItems: [QuickItem] {
+        [
+            QuickItem(
+                id: "lock",
+                icon: app.doorLocked == false ? "lock.open.fill" : "lock.fill",
+                title: "车锁",
+                state: doorText,
+                active: app.doorLocked == true
+            ) { confirmLockAction() },
+
+            QuickItem(
+                id: "find",
+                icon: beaconSymbol(),
+                title: "闪灯鸣笛",
+                state: "寻车"
+            ) {
+                confirm(ControlAction(
+                    title: "鸣笛闪灯",
+                    detail: "车辆将鸣笛并闪烁灯光。车辆需联网，该指令未经本 SDK 实车验证。",
+                    unverified: true
+                ) { await app.findCar() })
+            },
+
+            QuickItem(
+                id: "engine",
+                icon: "power",
+                title: "发动机",
+                state: engineText,
+                active: app.engineRunning == true
+            ) { confirmEngineAction() },
+
+            QuickItem(
+                id: "tailgate",
+                icon: tailgateSymbol(open: app.tailgateOpen == true),
+                title: "尾门",
+                state: app.tailgateText,
+                active: app.tailgateOpen == true
+            ) { confirmTailgateAction() },
+
+            QuickItem(
+                id: "seatHeating",
+                icon: seatHeatingSymbol(),
+                title: "座椅加热",
+                state: "选档位"
+            ) { showSeatSheet = .heating },
+
+            QuickItem(
+                id: "seatVentilation",
+                icon: seatVentilationSymbol(),
+                title: "座椅通风",
+                state: "选档位"
+            ) { showSeatSheet = .ventilation },
+
+            QuickItem(
+                id: "location",
+                icon: "location.fill",
+                title: "定位",
+                state: app.vehicleCoordinate == nil ? "未知" : "已上报"
+            ) { app.tab = .vehicle }
+        ]
+    }
+
+    /// 一屏固定显示 4 个圆钮，其余向右滑动才出现。
+    ///
+    /// 用固定宽度而不是自适应网格：LazyVGrid 换行后第二行会挤在下面，
+    /// 既不符合「滑动才出现」的要求，也让首屏高度忽高忽低。
+    private static let visibleCount: CGFloat = 4
+
     private var quickControlCard: some View {
         Card {
             VStack(spacing: 16) {
@@ -193,52 +298,44 @@ struct HomeView: View {
                     onTap: { app.tab = .vehicle }
                 )
 
-                // 5 个圆钮一行放不下，用自适应网格自动换行。
-                LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: 4),
-                        count: 4
-                    ),
-                    spacing: 14
-                ) {
-                    RoundControl(
-                        icon: app.doorLocked == false ? "lock.open.fill" : "lock.fill",
-                        title: "车锁",
-                        state: doorText,
-                        active: app.doorLocked == true
-                    ) { confirmLockAction() }
+                GeometryReader { geometry in
+                    let spacing: CGFloat = 4
+                    // 每个圆钮的宽度 = (可用宽度 - 3 个间距) / 4
+                    let itemWidth = max(
+                        56,
+                        (geometry.size.width - spacing * (Self.visibleCount - 1)) / Self.visibleCount
+                    )
 
-                    RoundControl(
-                        icon: "light.beacon.max.fill",
-                        title: "闪灯鸣笛",
-                        state: "寻车"
-                    ) {
-                        confirm(ControlAction(
-                            title: "鸣笛闪灯",
-                            detail: "车辆将鸣笛并闪烁灯光。车辆需联网，该指令未经本 SDK 实车验证。",
-                            unverified: true
-                        ) { await app.findCar() })
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: spacing) {
+                            ForEach(quickItems) { item in
+                                RoundControl(
+                                    icon: item.icon,
+                                    title: item.title,
+                                    state: item.state,
+                                    active: item.active,
+                                    action: item.action
+                                )
+                                .frame(width: itemWidth)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
+                }
+                // RoundControl 实际高度：56 圆钮 + 8 间距 + 标题 + 8 间距 + 状态文字 ≈ 101，
+                // 再加上下各 2 的内边距，取 108 留出余量，避免文字被裁。
+                .frame(height: 108)
 
-                    RoundControl(
-                        icon: "power",
-                        title: "发动机",
-                        state: engineText,
-                        active: app.engineRunning == true
-                    ) { confirmEngineAction() }
-
-                    RoundControl(
-                        icon: "location.fill",
-                        title: "定位",
-                        state: app.vehicleCoordinate == nil ? "未知" : "已上报"
-                    ) { app.tab = .vehicle }
-
-                    RoundControl(
-                        icon: app.tailgateOpen == true ? "car.side.rear.open.fill" : "car.side.rear.fill",
-                        title: "尾门",
-                        state: app.tailgateText,
-                        active: app.tailgateOpen == true
-                    ) { confirmTailgateAction() }
+                // 首屏放不下时给出滑动提示，避免用户以为只有 4 个功能。
+                if quickItems.count > Int(Self.visibleCount) {
+                    HStack(spacing: 4) {
+                        Text("向左滑动查看更多")
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
@@ -271,19 +368,24 @@ struct HomeView: View {
         }
     }
 
+    /// 车锁按钮。
+    ///
+    /// 动作方向由 `app.doorLocked` 决定，而它会优先采用本地下发记录 ——
+    /// 云端快照有上报延迟，刚解锁完快照仍可能是「已锁」，
+    /// 只看快照会导致按钮永远只发解锁、再也锁不回来。
     private func confirmLockAction() {
         if app.doorLocked == false {
             confirm(ControlAction(
                 title: "锁车",
                 detail: "将向车辆发送一次锁车指令。",
                 unverified: false
-            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } })
+            ) { await app.lockCar() })
         } else {
             confirm(ControlAction(
                 title: "解锁",
                 detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
                 unverified: true
-            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } })
+            ) { await app.unlockCar() })
         }
     }
 

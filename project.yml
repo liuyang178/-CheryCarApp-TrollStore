@@ -10,8 +10,12 @@ options:
 packages:
   CheryVehicleSDK:
     url: https://github.com/q10283245/chery-cloud-sdk
-    # 固定到已发布标签，避免 main 分支变动导致编译失败
-    exactVersion: 0.15.2
+    # 固定到已发布标签，避免 main 分支变动导致编译失败。
+    #
+    # 0.17.0 相对 0.15.2 只新增了 JetourAccount / JetourSTSP 两个文件，
+    # 没有改动任何既有源文件，平台要求仍是 iOS 15，因此升级不引入破坏性变化。
+    # 座椅加热 / 通风（seat 动作）在 0.15.2 就已具备，本版不需要靠升级获得。
+    exactVersion: 0.17.0
 
 targets:
   CheryCarApp:
@@ -29,6 +33,7 @@ targets:
     info:
       # 数组类键（URL scheme、地图白名单）必须写在 Info.plist 里，
       # INFOPLIST_KEY_ 前缀只支持标量。
+      # plist 文件已随仓库提交（Supporting/），XcodeGen 会把下面的 properties 合并进去。
       path: Supporting/CheryCarApp-Info.plist
       properties:
         CFBundleDisplayName: 奇瑞车控
@@ -53,8 +58,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.7"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "1.10"
+        CURRENT_PROJECT_VERSION: "10"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
@@ -81,14 +86,17 @@ targets:
     info:
       path: Supporting/CheryCarWidget-Info.plist
       properties:
-        CFBundleDisplayName: 车辆状态
+        # 必须和主 App 的 CFBundleDisplayName 完全一致。
+        # 桌面「添加小组件」搜索框匹配的是这个显示名，
+        # 之前写成「车辆状态」，用户搜「奇瑞车控」就什么都搜不到。
+        CFBundleDisplayName: 奇瑞车控
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
-        MARKETING_VERSION: "1.7"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "1.10"
+        CURRENT_PROJECT_VERSION: "10"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES

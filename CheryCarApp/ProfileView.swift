@@ -23,6 +23,7 @@ struct ProfileView: View {
     @State private var showDiagnostics = false
     @State private var showNameEditor = false
     @State private var showWidgetGuide = false
+    @State private var showWidgetCheck = false
 
     /// 项目仓库地址，「有问题联系我仓库」直接跳这里。
     private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
@@ -72,6 +73,9 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showWidgetGuide) {
             WidgetGuideSheet()
+        }
+        .sheet(isPresented: $showWidgetCheck) {
+            WidgetCheckSheet()
         }
         .confirmationDialog(
             Text("退出登录"),
@@ -142,6 +146,14 @@ struct ProfileView: View {
                     title: "桌面小组件",
                     value: "使用说明"
                 ) { showWidgetGuide = true }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "questionmark.circle",
+                    title: "小组件自检",
+                    value: "搜不到时点这里"
+                ) { showWidgetCheck = true }
             }
         }
     }
@@ -279,6 +291,18 @@ private struct WidgetGuideSheet: View {
                     section("怎么添加") {
                         Text("""
                         长按桌面空白处 → 左上角「+」→ 搜索「奇瑞车控」→ 选择小号或中号小组件 → 添加。
+                        """)
+                    }
+
+                    section("搜不到小组件？") {
+                        Text("""
+                        先回到「我的」页面，点「小组件自检」。\
+                        它会逐项检查扩展是否打包、是否签名、显示名是否一致，\
+                        哪一环断了直接写明原因。
+                        """)
+                        Text("""
+                        装完新版本后如果仍然搜不到，请重启一次设备（不是只锁屏）—— \
+                        系统需要重新扫描新安装的扩展。
                         """)
                     }
 
@@ -567,6 +591,146 @@ private struct AboutSheet: View {
             content()
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// MARK: - 小组件自检
+
+/// 桌面搜不到小组件时，先看这一页。
+/// 每一项对应一个可能断掉的环节，全部通过就说明 App 侧没问题。
+private struct WidgetCheckSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+
+    @State private var items: [WidgetCheckItem] = []
+    @State private var checking = false
+    @State private var hasRun = false
+
+    private var failedCount: Int { items.filter { !$0.passed }.count }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !hasRun {
+                        Text("正在准备自检…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+                    } else if checking {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("正在检查…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+                    } else {
+                        summaryCard
+
+                        ForEach(items) { item in
+                            itemCard(item)
+                        }
+
+                        if failedCount > 0 {
+                            adviceCard
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("小组件自检")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("重新检查") { run() }
+                        .disabled(checking)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+            .onAppear {
+                if !hasRun { run() }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func run() {
+        checking = true
+        hasRun = true
+        WidgetSelfCheck.run { results in
+            items = results
+            checking = false
+        }
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(failedCount == 0 ? "全部通过" : "有 \(failedCount) 项未通过")
+                .font(.headline)
+                .foregroundStyle(failedCount == 0 ? Color.green : Color.appWarn)
+            Text(failedCount == 0
+                 ? "App 侧配置正常。回到桌面长按空白处 → 左上角「+」→ 搜索「奇瑞车控」添加即可。"
+                 : "下面每一项写明了原因和解决办法。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func itemCard(_ item: WidgetCheckItem) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 18))
+                .foregroundStyle(item.passed ? Color.green : Color.appWarn)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                    .font(.subheadline.bold())
+                Text(item.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var adviceCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("还是搜不到怎么办")
+                .font(.subheadline.bold())
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach([
+                    "确认装的是最新构建的 IPA：TrollStore 里看版本号是否为本页显示的版本。",
+                    "卸载后重装一次，让系统重新扫描扩展。",
+                    "装完重启一次设备（不是只锁屏），系统才会重新注册新装的扩展。",
+                    "仍不行请到仓库提 Issue，把这一页的检查结果截图附上。"
+                ], id: \.self) { line in
+                    HStack(alignment: .top, spacing: 6) {
+                        Text("·")
+                        Text(line)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
