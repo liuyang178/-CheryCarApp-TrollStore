@@ -57,24 +57,82 @@ jobs:
       - name: Install ldid
         run: brew install ldid
 
+      # ────────────────────────────────────────────────────────────────
+      # 小组件搜不到的根本原因就在这一步。
+      #
+      # 构建时传了 CODE_SIGNING_ALLOWED=NO，Xcode 不会给任何产物签名。
+      # 主 App 靠 ldid 伪签名即可被 TrollStore 接受，但 PlugIns 里的
+      # CheryCarWidget.appex 如果完全没有签名，iOS 的 pluginkit 不会注册它，
+      # 表现就是桌面「添加小组件」里搜什么都搜不到 —— 和 App Group、
+      # 小组件名字、搜索关键词都无关。
+      #
+      # 所以必须对 appex 单独做一次 ldid 伪签名，并且：
+      #   1. 签整个 .appex 目录（不是里面的二进制），ldid 才会生成
+      #      _CodeSignature/CodeResources；
+      #   2. 绝对不要删掉 appex 的 _CodeSignature —— 删了等于没签。
+      # ────────────────────────────────────────────────────────────────
       - name: Fake-sign with entitlements
         run: |
+          set -e
+
           # 主 App
           ldid -S"$(pwd)/entitlements.plist" "$APP_PATH/CheryCarApp"
           rm -rf "$APP_PATH/_CodeSignature"
           rm -f "$APP_PATH/embedded.mobileprovision"
-          # 小组件扩展必须单独签：它的 entitlements 与主 App 不同
-          # （application-identifier 是 .widget 后缀），且必须带同一个 App Group，
-          # 否则小组件读不到车况快照。漏签会导致桌面小组件一直空白。
+
+          # 小组件扩展
           WIDGET="$APP_PATH/PlugIns/CheryCarWidget.appex"
-          if [ -d "$WIDGET" ]; then
-            ldid -S"$(pwd)/entitlements-widget.plist" "$WIDGET/CheryCarWidget"
-            rm -rf "$WIDGET/_CodeSignature"
-            rm -f "$WIDGET/embedded.mobileprovision"
-            echo "widget signed"
-          else
-            echo "::warning::widget extension not found in PlugIns"
+
+          # 兜底：Xcode 偶尔会因为 CODE_SIGNING_ALLOWED=NO 跳过「Embed App Extensions」阶段，
+          # 导致 appex 没被拷进 PlugIns。产物其实已经编出来了，只是没嵌。
+          # 这里从 DerivedData 里把它找出来手工补上，而不是让整条流水线失败。
+          if [ ! -d "$WIDGET" ]; then
+            echo "::warning::PlugIns 里没有小组件扩展，尝试从 DerivedData 手工补嵌"
+            BUILT=$(find build/DerivedData/Build/Products -name "CheryCarWidget.appex" -maxdepth 4 | head -1)
+            if [ -z "$BUILT" ]; then
+              echo "::error::小组件扩展根本没有被编译出来，桌面将找不到小组件"
+              find build/DerivedData/Build/Products -name "*.appex" || true
+              exit 1
+            fi
+            mkdir -p "$APP_PATH/PlugIns"
+            cp -R "$BUILT" "$APP_PATH/PlugIns/"
+            echo "已手工补嵌：$BUILT"
           fi
+
+          ldid -S"$(pwd)/entitlements-widget.plist" "$WIDGET"
+          rm -f "$WIDGET/embedded.mobileprovision"
+
+          if [ ! -d "$WIDGET/_CodeSignature" ]; then
+            echo "::error::小组件扩展签名失败：缺少 _CodeSignature，iOS 不会注册这个扩展"
+            ls -la "$WIDGET" || true
+            exit 1
+          fi
+          echo "widget signed OK"
+
+      - name: Verify widget extension
+        run: |
+          WIDGET="$APP_PATH/PlugIns/CheryCarWidget.appex"
+
+          echo "--- appex 内容 ---"
+          ls -la "$WIDGET"
+
+          echo "--- appex Info.plist ---"
+          plutil -p "$WIDGET/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleDisplayName|NSExtension|CFBundlePackageType' || true
+
+          echo "--- 主 App 是否声明 App Group ---"
+          codesign -d --entitlements - "$APP_PATH/CheryCarApp" 2>/dev/null | plutil -p - 2>/dev/null | grep -A2 'application-groups' || echo "(读不到 entitlements)"
+
+          echo "--- 小组件是否声明 App Group ---"
+          codesign -d --entitlements - "$WIDGET/CheryCarWidget" 2>/dev/null | plutil -p - 2>/dev/null | grep -A2 'application-groups' || echo "(读不到 entitlements)"
+
+          echo "--- 小组件签名 ---"
+          codesign -dv "$WIDGET" 2>&1 | head -6 || true
+
+          # 下面这项只做提示，不让构建失败：
+          # ldid 产出的是无证书的伪签名，codesign -v 偶尔会报 resource envelope 相关警告，
+          # 但只要 _CodeSignature 存在（上面已强制检查），TrollStore 就能正常安装并注册扩展。
+          echo "--- 小组件签名校验（仅提示） ---"
+          codesign -v "$WIDGET" 2>&1 || echo "(校验有告警，不影响 TrollStore 安装)"
 
       - name: Package IPA
         run: |
