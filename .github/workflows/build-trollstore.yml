@@ -51,15 +51,50 @@ jobs:
           fi
           echo "APP_PATH=$APP" >> "$GITHUB_ENV"
           ls -la "$APP"
+          echo "--- PlugIns ---"
+          ls -la "$APP/PlugIns" || echo "(no PlugIns)"
 
       - name: Install ldid
         run: brew install ldid
 
       - name: Fake-sign with entitlements
         run: |
+          # 主 App
           ldid -S"$(pwd)/entitlements.plist" "$APP_PATH/CheryCarApp"
           rm -rf "$APP_PATH/_CodeSignature"
           rm -f "$APP_PATH/embedded.mobileprovision"
+
+          # 小组件扩展必须单独签：它的 entitlements 与主 App 不同
+          # （application-identifier 是 .widget 后缀），且必须带同一个 App Group，
+          # 否则小组件读不到车况快照。
+          #
+          # 注意：这里绝对不能像主 App 那样删掉 _CodeSignature。
+          # ldid 把签名写进二进制（LC_CODE_SIGNATURE）并生成 _CodeSignature/CodeResources，
+          # 删掉目录后 appex 就没有有效签名，iOS 不会注册它 ——
+          # 表现就是桌面「添加小组件」列表里根本找不到这个 App。
+          WIDGET="$APP_PATH/PlugIns/CheryCarWidget.appex"
+          if [ -d "$WIDGET" ]; then
+            ldid -S"$(pwd)/entitlements-widget.plist" "$WIDGET/CheryCarWidget"
+            rm -f "$WIDGET/embedded.mobileprovision"
+            echo "widget signed"
+            echo "--- appex 内容 ---"
+            ls -la "$WIDGET"
+          else
+            echo "::error::小组件扩展未被打包进 PlugIns，桌面将找不到小组件"
+            exit 1
+          fi
+
+      - name: Verify widget extension
+        run: |
+          WIDGET="$APP_PATH/PlugIns/CheryCarWidget.appex"
+          echo "--- appex Info.plist ---"
+          plutil -p "$WIDGET/Info.plist" | grep -E 'CFBundleIdentifier|NSExtension|CFBundlePackageType' || true
+          echo "--- 主 App 是否声明 App Group ---"
+          codesign -d --entitlements - "$APP_PATH/CheryCarApp" 2>/dev/null | plutil -p - 2>/dev/null | grep -A2 'application-groups' || echo "(读不到 entitlements)"
+          echo "--- 小组件是否声明 App Group ---"
+          codesign -d --entitlements - "$WIDGET/CheryCarWidget" 2>/dev/null | plutil -p - 2>/dev/null | grep -A2 'application-groups' || echo "(读不到 entitlements)"
+          echo "--- 小组件签名 ---"
+          codesign -dv "$WIDGET" 2>&1 | head -5 || true
 
       - name: Package IPA
         run: |
