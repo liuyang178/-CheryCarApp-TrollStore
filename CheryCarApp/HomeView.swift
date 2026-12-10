@@ -395,13 +395,13 @@ struct HomeView: View {
                 title: "关闭发动机",
                 detail: "该指令未经本 SDK 实车验证。",
                 unverified: true
-            ) { await app.perform("关闭发动机") { try await $0.stopEngine(vin: $1, allowUnverified: true) } })
+            ) { _ = await app.perform("关闭发动机") { try await $0.stopEngine(vin: $1, allowUnverified: true) } })
         } else {
             confirm(ControlAction(
                 title: "启动发动机",
                 detail: "发动机将运行 15 分钟后自动熄火。请确认车辆周围安全。",
                 unverified: false
-            ) { await app.perform("启动发动机") { try await $0.startEngine(minutes: 15, vin: $1) } })
+            ) { _ = await app.perform("启动发动机") { try await $0.startEngine(minutes: 15, vin: $1) } })
         }
     }
 
