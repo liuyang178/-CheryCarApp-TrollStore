@@ -175,9 +175,6 @@ struct VehicleWidgetView: View {
                     if !snapshot.energyText.isEmpty {
                         statusLine(icon: snapshot.energyIcon, text: snapshot.energyText)
                     }
-                    if !snapshot.fuelText.isEmpty {
-                        statusLine(icon: "gauge", text: "油耗 \(snapshot.fuelText)")
-                    }
                 }
 
                 Spacer(minLength: 0)
@@ -198,7 +195,7 @@ struct VehicleWidgetView: View {
                 actionLink(.lock, icon: "lock.fill", title: "锁车")
                 actionLink(.unlock, icon: "lock.open.fill", title: "解锁")
                 actionLink(.air, icon: "snowflake", title: "空调")
-                actionLink(.tailgate, icon: tailgateIcon, title: "尾门")
+                actionLink(.tailgate, icon: "car.side.rear.open.fill", title: "尾门")
             }
         }
     }
@@ -250,12 +247,6 @@ struct VehicleWidgetView: View {
             .foregroundStyle(accent)
             .frame(maxWidth: .infinity)
         }
-    }
-
-    /// 尾门图标。`car.side.rear.open.fill` 是 iOS 17 才有的符号，
-    /// 在 iOS 15/16 上会渲染成空白，这里做运行时回退。
-    private var tailgateIcon: String {
-        SymbolFallback.tailgate(open: false) { UIImage(systemName: $0) != nil }
     }
 
     /// 快照写入时间到现在的相对描述。

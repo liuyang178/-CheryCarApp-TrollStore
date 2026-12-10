@@ -29,7 +29,6 @@ targets:
     info:
       # 数组类键（URL scheme、地图白名单）必须写在 Info.plist 里，
       # INFOPLIST_KEY_ 前缀只支持标量。
-      # plist 文件已随仓库提交（Supporting/），XcodeGen 会把下面的 properties 合并进去。
       path: Supporting/CheryCarApp-Info.plist
       properties:
         CFBundleDisplayName: 奇瑞车控
@@ -54,8 +53,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.8"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "7"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
@@ -88,8 +87,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
-        MARKETING_VERSION: "1.8"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "7"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES

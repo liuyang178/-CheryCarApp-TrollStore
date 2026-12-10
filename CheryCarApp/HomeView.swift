@@ -159,16 +159,6 @@ struct HomeView: View {
                     InfoRow("累计里程", "\(app.metricOdometer) km")
                 }
                 .font(.subheadline)
-
-                // 平均油耗：averageFuel 是原始透传字段，单位未在协议中承诺，
-                // 所以只给数值，不替它套 L/100km 之类的单位。缺失时不显示这一行。
-                if let fuel = app.averageFuelText {
-                    Divider().overlay(Color.appStroke)
-                    HStack {
-                        InfoRow("平均油耗", fuel)
-                    }
-                    .font(.subheadline)
-                }
             }
         }
     }
@@ -219,7 +209,7 @@ struct HomeView: View {
                     ) { confirmLockAction() }
 
                     RoundControl(
-                        icon: beaconSymbol(),
+                        icon: "light.beacon.max.fill",
                         title: "闪灯鸣笛",
                         state: "寻车"
                     ) {
@@ -244,7 +234,7 @@ struct HomeView: View {
                     ) { app.tab = .vehicle }
 
                     RoundControl(
-                        icon: tailgateSymbol(open: app.tailgateOpen == true),
+                        icon: app.tailgateOpen == true ? "car.side.rear.open.fill" : "car.side.rear.fill",
                         title: "尾门",
                         state: app.tailgateText,
                         active: app.tailgateOpen == true
@@ -281,24 +271,19 @@ struct HomeView: View {
         }
     }
 
-    /// 车锁按钮。
-    ///
-    /// 动作方向由 `app.doorLocked` 决定，而它会优先采用本地下发记录 ——
-    /// 云端快照有上报延迟，刚解锁完快照仍可能是「已锁」，
-    /// 只看快照会导致按钮永远只发解锁、再也锁不回来。
     private func confirmLockAction() {
         if app.doorLocked == false {
             confirm(ControlAction(
                 title: "锁车",
                 detail: "将向车辆发送一次锁车指令。",
                 unverified: false
-            ) { await app.lockCar() })
+            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } })
         } else {
             confirm(ControlAction(
                 title: "解锁",
                 detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
                 unverified: true
-            ) { await app.unlockCar() })
+            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } })
         }
     }
 

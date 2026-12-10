@@ -171,25 +171,17 @@ struct VehicleDetailView: View {
                 title: "总里程",
                 value: "\(app.metricOdometer) km"
             )
-
-            if let fuel = app.averageFuelText {
-                EntryTile(
-                    icon: "fuelpump.fill",
-                    title: "平均油耗",
-                    value: fuel
-                )
-            }
         }
     }
 
     private var tailgateIcon: String {
-        tailgateSymbol(open: app.tailgateOpen == true)
+        app.tailgateOpen == true ? "car.side.rear.open.fill" : "car.side.rear.fill"
     }
 
     private var doorText: String {
         switch app.doorLocked {
-        case .some(true): return app.doorLockedIsLocal ? "已锁定（刚下发）" : "已锁定"
-        case .some(false): return app.doorLockedIsLocal ? "已解锁（刚下发）" : "已解锁"
+        case .some(true): return "已锁定"
+        case .some(false): return "已解锁"
         case .none: return "未知"
         }
     }
@@ -399,29 +391,19 @@ struct VehicleDetailView: View {
     private var tripCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(
-                    title: "行程记录",
-                    trailing: app.platformName == "DTSP" ? "最近一次" : nil
-                )
+                SectionHeader(title: "行程记录")
 
                 if app.platformName != "DTSP" {
                     Text("行程记录仅支持 DTSP 平台车辆，当前车辆为 \(app.platformName)。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if !app.tripRows.isEmpty {
+                } else if let trip = app.lastTrip {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(app.tripRows) { row in
-                            InfoRow(row.label, row.value)
+                        ForEach(tripRows(from: trip), id: \.0) { row in
+                            InfoRow(row.0, row.1)
                                 .font(.subheadline)
                         }
                     }
-                    Text("字段来自服务端原样返回，单位未在协议中承诺。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if let error = app.tripError {
-                    Text(error)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
                 } else {
                     Text("尚未读取，点击下方按钮获取最近一次行程。")
                         .font(.subheadline)
@@ -434,7 +416,7 @@ struct VehicleDetailView: View {
                     } label: {
                         HStack {
                             Image(systemName: "arrow.clockwise")
-                            Text(app.tripRows.isEmpty ? "读取最近行程" : "刷新行程")
+                            Text(app.lastTrip == nil ? "读取最近行程" : "刷新行程")
                         }
                         .font(.subheadline)
                         .foregroundStyle(accent)
@@ -448,6 +430,34 @@ struct VehicleDetailView: View {
         }
     }
 
+    /// 行程字段名来自服务端，这里只挑常见的展示，未知字段不猜含义。
+    private func tripRows(from trip: JSON) -> [(String, String)] {
+        let candidates: [(String, String)] = [
+            ("startTime", "出发时间"),
+            ("endTime", "到达时间"),
+            ("mileage", "里程"),
+            ("duration", "时长"),
+            ("avgSpeed", "平均车速"),
+            ("powerConsumption", "能耗")
+        ]
+        var rows: [(String, String)] = []
+        for (key, label) in candidates {
+            let value = trip[key]
+            switch value {
+            case .string(let s) where !s.isEmpty:
+                rows.append((label, key == "mileage" ? "\(s) km" : s))
+            case .number(let n):
+                rows.append((label, key == "mileage" ? "\(String(format: "%.1f", n)) km" : String(format: "%.1f", n)))
+            default:
+                break
+            }
+        }
+        if rows.isEmpty {
+            rows.append(("返回内容", "字段未识别，请以官方 App 为准"))
+        }
+        return rows
+    }
+
     // MARK: - 确认动作
 
     private func confirmLockAction() {
@@ -456,13 +466,13 @@ struct VehicleDetailView: View {
                 title: "锁车",
                 detail: "将向车辆发送一次锁车指令。",
                 unverified: false
-            ) { await app.lockCar() }
+            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } }
         } else {
             pending = ControlAction(
                 title: "解锁",
                 detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
                 unverified: true
-            ) { await app.unlockCar() }
+            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } }
         }
     }
 
@@ -516,13 +526,13 @@ struct VehicleDetailView: View {
                 title: "锁车",
                 detail: "将向车辆发送一次锁车指令。",
                 unverified: false
-            ) { await app.lockCar() }
+            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } }
         case .unlock:
             pending = ControlAction(
                 title: "解锁",
                 detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
                 unverified: true
-            ) { await app.unlockCar() }
+            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } }
         case .air:
             confirmAirAction()
         case .tailgate:

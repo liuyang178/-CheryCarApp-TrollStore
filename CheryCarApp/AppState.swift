@@ -51,16 +51,7 @@ final class AppState: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var vehicles: [JSON] = []
     @Published var selectedVIN: String = "" {
-        didSet {
-            loadVehicleNickname()
-            // 换车后上一台车的门锁记录和行程都不能带过来。
-            if oldValue != selectedVIN {
-                lockOverride = nil
-                lastTrip = nil
-                lastTripDetail = nil
-                tripError = nil
-            }
-        }
+        didSet { loadVehicleNickname() }
     }
 
     @Published private(set) var state: JSON?
@@ -80,33 +71,8 @@ final class AppState: ObservableObject {
 
     /// 四轮胎压（由 SDK 的 VehicleHealth 统一解析，含胎温与告警）。
     @Published private(set) var tyres: [TyreReading] = []
-    /// 最近一次行程摘要（lastTime，DTSP 专属，其他平台为空）。
+    /// 最近一次行程摘要（DTSP 专属，其他平台为空）。
     @Published private(set) var lastTrip: JSON?
-    /// 最近一次行程详情（lastTimeDetailed，含起止时间与轨迹点）。
-    @Published private(set) var lastTripDetail: JSON?
-    /// 行程读取失败的原因；nil 表示尚未读取或读取成功。
-    @Published private(set) var tripError: String?
-
-    /// 本次会话内最近一次成功下发的门锁指令。
-    ///
-    /// 云端车况快照不会因为刚下发的指令而立即更新（车辆上报有延迟），
-    /// 所以不能只靠快照里的 doorLock 决定按钮该发锁车还是解锁 ——
-    /// 否则解锁成功后快照仍是「已锁」，再点一次还是解锁，永远锁不回来。
-    struct LockOverride {
-        let locked: Bool
-        let at: Date
-
-        /// 是否比当前云端快照更新。
-        /// 快照时间解析不出来时保守处理：只在下发后 5 分钟内算数，
-        /// 避免一条陈旧记录长期覆盖真实状态。
-        func isNewerThan(_ snapshotDate: Date?) -> Bool {
-            guard let snapshotDate else {
-                return Date().timeIntervalSince(at) < 300
-            }
-            return at > snapshotDate
-        }
-    }
-    @Published private(set) var lockOverride: LockOverride?
 
     private(set) var sliderSession: SliderSession?
     private var client: CheryClient?
@@ -384,50 +350,10 @@ final class AppState: ObservableObject {
         return format(value)
     }
 
-    // MARK: - 油耗
-
-    /// 平均油耗原始值。
-    ///
-    /// SDK 文档明确：`averageFuel` 是原始车况透传字段，
-    /// **单位未在协议中承诺**（不统一承诺为 L/100km），所以界面只展示数值和原字段名，
-    /// 不替它套单位。缺失保持缺失，不当成 0，也不按累计里程反推。
-    var averageFuel: Double? {
-        number("averageFuel")
-    }
-
-    /// 平均油耗展示文本；无数据时为 nil（界面不显示这一行）。
-    var averageFuelText: String? {
-        guard let value = averageFuel else { return nil }
-        return String(format: "%.1f", value)
-    }
-
     // MARK: - 车况派生值
 
     /// 门锁：奇瑞通用摘要 0=已锁，1=已解锁（STSP 已由 SDK 转换）
-    ///
-    /// 云端快照有上报延迟。刚下发的锁车/解锁指令不会立刻反映到快照里，
-    /// 所以这里优先用「本次会话内最近一次成功下发的门锁指令」——
-    /// 只要它比快照上报时间新，就以它为准；否则用快照。
-    /// 不这样做的话，解锁成功后快照仍是「已锁」，按钮会一直只发解锁指令。
     var doorLocked: Bool? {
-        if let override = lockOverride, override.isNewerThan(snapshotDate) {
-            return override.locked
-        }
-        switch text("doorLock") {
-        case "0": return true
-        case "1": return false
-        default: return nil
-        }
-    }
-
-    /// 门锁状态是否来自本地下发记录（而非云端快照）。
-    var doorLockedIsLocal: Bool {
-        guard let override = lockOverride else { return false }
-        return override.isNewerThan(snapshotDate)
-    }
-
-    /// 云端快照里的门锁原码（不含本地下发覆盖），用于对照。
-    var snapshotDoorLocked: Bool? {
         switch text("doorLock") {
         case "0": return true
         case "1": return false
@@ -541,13 +467,6 @@ final class AppState: ObservableObject {
     /// 快照距今分钟数。`time` 是车辆上报时间，不是本机刷新时间。
     /// 返回 nil 表示无法解析，此时界面不显示时效提示。
     var snapshotMinutesAgo: Int? {
-        guard let date = snapshotDate else { return nil }
-        let minutes = Int(Date().timeIntervalSince(date) / 60)
-        return minutes < 0 ? 0 : minutes
-    }
-
-    /// 车况快照的车辆上报时间。解析失败返回 nil。
-    var snapshotDate: Date? {
         let raw = text("time")
         guard raw != "—" else { return nil }
         let formatter = DateFormatter()
@@ -555,7 +474,10 @@ final class AppState: ObservableObject {
         formatter.timeZone = TimeZone.current
         for format in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy/MM/dd HH:mm:ss"] {
             formatter.dateFormat = format
-            if let date = formatter.date(from: raw) { return date }
+            if let date = formatter.date(from: raw) {
+                let minutes = Int(Date().timeIntervalSince(date) / 60)
+                return minutes < 0 ? 0 : minutes
+            }
         }
         return nil
     }
@@ -669,12 +591,6 @@ final class AppState: ObservableObject {
         vehicles = []
         state = nil
         selectedVIN = ""
-        // 门锁下发记录属于本次会话，退出登录必须清掉，
-        // 否则换账号后会用上一台车的记录覆盖新车的真实状态。
-        lockOverride = nil
-        lastTrip = nil
-        lastTripDetail = nil
-        tripError = nil
         phase = .loggedOut
         // 只清快照，保留 App Group 里的车辆照片（用户资产，退出登录不该删）。
         WidgetShared.save(.placeholder)
@@ -755,7 +671,6 @@ final class AppState: ObservableObject {
             windowText: windowText,
             energyText: energyText,
             energyIcon: energyIcon,
-            fuelText: averageFuelText ?? "",
             reportTime: reportTime,
             updatedAt: Date(),
             hasCoordinate: vehicleCoordinate != nil,
@@ -859,92 +774,22 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// 读取最近一次行程（仅 DTSP 支持，其他平台会抛 unsupported）。
-    ///
-    /// 同时读摘要（lastTime）和详情（lastTimeDetailed）：
-    /// 摘要已观察字段 consumeTime / distance / consumeTimeSum / distanceSum，
-    /// 详情已观察字段 startTime / endTime / distance / mileage / points。
-    /// 两个接口各取一次，详情失败不影响摘要展示。
+    /// 读取最近一次行程摘要（仅 DTSP 支持，其他平台会抛 unsupported）。
     func loadTrip() async {
         guard let client, !busy, !selectedVIN.isEmpty else { return }
         guard platformName == "DTSP" else {
             lastTrip = nil
-            lastTripDetail = nil
-            tripError = "行程记录仅支持 DTSP 平台车辆，当前车辆为 \(platformName)。"
             return
         }
         busy = true
         busyText = "正在读取行程…"
         defer { busy = false; busyText = "" }
-
-        var summary: JSON?
-        var detail: JSON?
-        var failure: String?
-
         do {
-            summary = try await client.lastTrip(vin: selectedVIN)
+            lastTrip = try await client.lastTrip(vin: selectedVIN)
         } catch {
-            failure = describe(error)
+            lastTrip = nil
+            notice = "读取行程失败：\(describe(error))"
         }
-        do {
-            detail = try await client.lastTripDetail(vin: selectedVIN)
-        } catch {
-            // 详情失败不覆盖摘要的错误，只在没有摘要时上报
-            if summary == nil { failure = describe(error) }
-        }
-
-        lastTrip = summary
-        lastTripDetail = detail
-        if summary == nil && detail == nil {
-            tripError = "读取行程失败：\(failure ?? "服务端未返回数据")"
-        } else {
-            tripError = nil
-        }
-    }
-
-    /// 行程展示行。字段名严格按 SDK 文档已观察字段，不猜其他名字。
-    /// 单位同样不虚构：服务端返回什么就展示什么。
-    struct TripRow: Identifiable {
-        let id: String
-        let label: String
-        let value: String
-    }
-
-    var tripRows: [TripRow] {
-        var rows: [TripRow] = []
-
-        func append(_ key: String, _ label: String, from source: JSON?, suffix: String = "") {
-            guard let source else { return }
-            switch source[key] {
-            case .string(let s) where !s.isEmpty:
-                rows.append(TripRow(id: key, label: label, value: s + suffix))
-            case .number(let n):
-                rows.append(TripRow(id: key, label: label, value: format(n) + suffix))
-            default:
-                break
-            }
-        }
-
-        // 详情：起止时间与里程
-        append("startTime", "出发时间", from: lastTripDetail)
-        append("endTime", "到达时间", from: lastTripDetail)
-        append("distance", "本次里程", from: lastTripDetail)
-        append("mileage", "里程（原字段 mileage）", from: lastTripDetail)
-
-        // 摘要：耗时与累计
-        append("consumeTime", "本次耗时", from: lastTrip)
-        append("distance", "本次里程（摘要）", from: lastTrip)
-        append("consumeTimeSum", "累计耗时", from: lastTrip)
-        append("distanceSum", "累计里程", from: lastTrip)
-
-        // 轨迹点数量（详情里的 points 数组）
-        if let points = lastTripDetail?["points"].array, !points.isEmpty {
-            rows.append(TripRow(id: "points", label: "轨迹点", value: "\(points.count) 个"))
-        }
-
-        // 去重：同名字段（如 distance）摘要和详情都有时只保留第一条
-        var seen = Set<String>()
-        return rows.filter { seen.insert($0.id + $0.label).inserted }
     }
 
     // MARK: - 车控
@@ -995,22 +840,11 @@ final class AppState: ObservableObject {
     }
 
     /// 提交一次控制并等待回执。`submit` 必须是用户显式触发的操作。
-    ///
-    /// 返回车辆是否回报执行成功。调用方据此更新本地派生状态
-    /// （例如门锁：云端快照有上报延迟，不能只靠快照决定下次发锁车还是解锁）。
-    ///
-    /// 注意：不要在这里再加闭包参数。现有的尾随闭包调用
-    /// （`await perform("…") { … }`）依赖「唯一闭包参数」这一形态，
-    /// 多加一个闭包会让尾随闭包的匹配目标变得不确定。
-    @discardableResult
-    func perform(
-        _ title: String,
-        submit: @escaping (CheryClient, String) async throws -> CommandTicket
-    ) async -> Bool {
-        guard let client, !busy else { return false }
+    func perform(_ title: String, submit: @escaping (CheryClient, String) async throws -> CommandTicket) async {
+        guard let client, !busy else { return }
         guard !selectedVIN.isEmpty else {
             notice = "请先选择车辆"
-            return false
+            return
         }
 
         busy = true
@@ -1029,11 +863,11 @@ final class AppState: ObservableObject {
             命令可能已送达车辆，请先确认车辆实际状态，再决定是否查询回执。
             不要重复点击发送。
             """
-            return false
+            return
         } catch {
             // 明确的业务拒绝 / 参数错误 / 鉴权失败：命令未生效
             notice = "\(title)：未生效 —— \(describe(error))"
-            return false
+            return
         }
 
         try? SessionStore.upsertTicket(ticket)
@@ -1041,13 +875,11 @@ final class AppState: ObservableObject {
 
         // 已受理 ≠ 已执行。继续查回执。
         busyText = "\(title)：已受理，等待车辆执行…"
-        var succeeded = false
         do {
             let result = try await client.waitForCommand(ticket, timeout: 60, interval: 3)
             if result.status == "success" {
                 SessionStore.removeTicket(ticket)
                 notice = "\(title)：执行成功"
-                succeeded = true
             } else {
                 SessionStore.removeTicket(ticket)
                 let reason = result.message.isEmpty ? "" : "（\(result.message)）"
@@ -1061,25 +893,6 @@ final class AppState: ObservableObject {
         }
         pendingTickets = SessionStore.loadTickets()
         await refreshState()
-        return succeeded
-    }
-
-    /// 锁车。成功后记录本地状态，避免陈旧快照让按钮一直只发解锁。
-    func lockCar() async {
-        let ok = await perform("锁车") { try await $0.lock(vin: $1) }
-        guard ok else { return }
-        lockOverride = LockOverride(locked: true, at: Date())
-        // refreshState 里已经发过一次快照，但那时还没有本地下发记录，
-        // 所以这里补发一次，让小组件的门锁文案跟上。
-        publishWidgetSnapshot()
-    }
-
-    /// 解锁。成功后记录本地状态。
-    func unlockCar() async {
-        let ok = await perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) }
-        guard ok else { return }
-        lockOverride = LockOverride(locked: false, at: Date())
-        publishWidgetSnapshot()
     }
 
     /// 查询一张历史票据的回执（只查询，不重发）。

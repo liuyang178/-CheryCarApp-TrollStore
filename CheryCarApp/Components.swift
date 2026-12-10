@@ -9,27 +9,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - SF Symbol 兼容
-
-/// 当前系统上某个 SF Symbol 是否真的存在。
-///
-/// iOS 17 才引入的符号在 iOS 15/16 上 `UIImage(systemName:)` 返回 nil，
-/// SwiftUI 的 `Image(systemName:)` 会静默渲染成空白 —— 表现就是圆钮里什么都没有。
-/// 所以图标名统一走 `SymbolFallback`（见 Shared/WidgetSnapshot.swift）做运行时回退。
-func symbolAvailable(_ name: String) -> Bool {
-    UIImage(systemName: name) != nil
-}
-
-/// 尾门图标名（自动回退到当前系统可用的符号）。
-func tailgateSymbol(open: Bool) -> String {
-    SymbolFallback.tailgate(open: open, isAvailable: symbolAvailable)
-}
-
-/// 寻车闪灯图标名（自动回退）。
-func beaconSymbol() -> String {
-    SymbolFallback.beacon(isAvailable: symbolAvailable)
-}
-
 // MARK: - 主题色
 
 extension Color {
