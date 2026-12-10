@@ -79,8 +79,17 @@ struct SeatControlSheet: View {
                 .font(.subheadline.bold())
 
             VStack(spacing: 0) {
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, seat in
-                    if index > 0 { Divider().overlay(Color.appStroke) }
+                // SeatOption 本身是 Identifiable，直接用 ForEach(options) 即可。
+                //
+                // 不要写 ForEach(Array(options.enumerated()), id: \.element.id) { index, seat in }：
+                // Swift 不支持指向元组元素的 KeyPath（报 key path cannot refer to tuple
+                // element），而且 ForEach 的 content 闭包只接收一个元组参数，
+                // 拆成 { index, seat in } 两个形参在 Swift 3 之后也不再合法。
+                // 所以「除第一项外都加分割线」改用座位自身判断。
+                ForEach(options) { seat in
+                    if seat.id != options.first?.id {
+                        Divider().overlay(Color.appStroke)
+                    }
                     Button {
                         selectedSeat = seat
                     } label: {

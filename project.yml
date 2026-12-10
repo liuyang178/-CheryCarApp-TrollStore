@@ -58,8 +58,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.10"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.11"
+        CURRENT_PROJECT_VERSION: "11"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
@@ -95,8 +95,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
-        MARKETING_VERSION: "1.10"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.11"
+        CURRENT_PROJECT_VERSION: "11"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
