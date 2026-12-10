@@ -11,6 +11,37 @@
 
 import Foundation
 
+/// SF Symbol 候选名按优先级回退。
+///
+/// iOS 17 才引入的符号（例如 `car.side.rear.*`）在 iOS 15/16 上
+/// `UIImage(systemName:)` 会返回 nil，SwiftUI 的 `Image(systemName:)` 就渲染成空白 ——
+/// 表现是圆钮里什么都没有。这里在运行时逐个探测，取第一个当前系统真正可用的名字。
+///
+/// 只依赖 Foundation：探测闭包由调用方传入（主 App 与小组件各自用 UIImage 判断）。
+enum SymbolFallback {
+    /// 返回第一个可用符号名；全部不可用时返回数组最后一个（保底）。
+    static func pick(_ candidates: [String], isAvailable: (String) -> Bool) -> String {
+        candidates.first(where: isAvailable) ?? candidates[candidates.count - 1]
+    }
+
+    /// 尾门图标候选：iOS 17 的 `car.side.rear.*` 优先，
+    /// 回退到 iOS 14 就有的 `car.rear.*`，最后兜底 `car.fill`。
+    static func tailgate(open: Bool, isAvailable: (String) -> Bool) -> String {
+        pick(
+            open
+                ? ["car.side.rear.open.fill", "car.rear.waves.up.fill", "car.fill"]
+                : ["car.side.rear.fill", "car.rear.fill", "car.fill"],
+            isAvailable: isAvailable
+        )
+    }
+
+    /// 寻车闪灯图标候选：`light.beacon.max.fill` 是 iOS 16 引入，
+    /// iOS 15 设备上会空白，回退到 iOS 13 的 `lightbulb.fill`。
+    static func beacon(isAvailable: (String) -> Bool) -> String {
+        pick(["light.beacon.max.fill", "lightbulb.fill"], isAvailable: isAvailable)
+    }
+}
+
 /// 主 App 与小组件共享的车况快照。
 struct WidgetSnapshot: Codable, Equatable {
     /// 是否已登录。未登录时小组件只显示「请打开 App 登录」。
@@ -29,6 +60,8 @@ struct WidgetSnapshot: Codable, Equatable {
     var energyText: String
     /// 能源图标 SF Symbol 名。
     var energyIcon: String
+    /// 平均油耗文本（原始字段 averageFuel，单位未承诺）；无数据时为空串。
+    var fuelText: String
     /// 车辆上报时间（云端快照时间）。
     var reportTime: String
     /// 主 App 写入快照的本机时间，用于小组件显示「N 分钟前」。
@@ -54,6 +87,7 @@ struct WidgetSnapshot: Codable, Equatable {
         windowText: "",
         energyText: "",
         energyIcon: "fuelpump.fill",
+        fuelText: "",
         reportTime: "",
         updatedAt: Date(),
         hasCoordinate: false,
