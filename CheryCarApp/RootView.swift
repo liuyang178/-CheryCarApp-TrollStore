@@ -23,6 +23,11 @@ struct RootView: View {
             }
         }
         .animation(.default, value: app.phase)
+        // 小组件点击跳回 App：cherycar://action?type=xxx
+        // 这里只做解析与页面跳转，真正的车控必须由用户在确认框里点确认。
+        .onOpenURL { url in
+            _ = app.handleWidgetURL(url)
+        }
         // 主题决定外观：白色主题 → 浅色外观，其余 → 深色外观。
         // 放在最外层，登录页和三个 Tab 一起跟随。
         .preferredColorScheme(app.theme.colorScheme)

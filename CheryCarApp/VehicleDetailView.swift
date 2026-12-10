@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import CheryVehicleSDK
 
 struct VehicleDetailView: View {
@@ -14,6 +15,7 @@ struct VehicleDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var pending: ControlAction?
     @State private var showAirSheet = false
+    @State private var showMapPicker = false
 
     var body: some View {
         ScrollView {
@@ -42,6 +44,12 @@ struct VehicleDetailView: View {
             }
         }
         .refreshable { await app.refreshState() }
+        // 小组件点击跳回本页时，这里只弹出确认框，不直接发指令。
+        .onChange(of: app.pendingWidgetAction) { action in
+            guard let action else { return }
+            app.pendingWidgetAction = nil
+            handleWidgetAction(action)
+        }
         .confirmationDialog(
             Text(pending?.title ?? ""),
             isPresented: Binding(
@@ -72,6 +80,18 @@ struct VehicleDetailView: View {
             } cancel: {
                 showAirSheet = false
             }
+        }
+        .confirmationDialog(
+            "选择地图应用",
+            isPresented: $showMapPicker,
+            titleVisibility: .visible
+        ) {
+            ForEach(availableMaps) { choice in
+                Button(choice.title) { openInMaps(choice) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("坐标为车况原始值，坐标系未在协议中承诺，地图上可能有偏移。")
         }
     }
 
@@ -141,11 +161,21 @@ struct VehicleDetailView: View {
             ) { confirmEngineAction() }
 
             EntryTile(
+                icon: tailgateIcon,
+                title: "尾门",
+                value: app.tailgateText
+            ) { confirmTailgateAction() }
+
+            EntryTile(
                 icon: "gauge",
                 title: "总里程",
                 value: "\(app.metricOdometer) km"
             )
         }
+    }
+
+    private var tailgateIcon: String {
+        app.tailgateOpen == true ? "car.side.rear.open.fill" : "car.side.rear.fill"
     }
 
     private var doorText: String {
@@ -271,7 +301,7 @@ struct VehicleDetailView: View {
                     .disabled(app.busy)
 
                     Button {
-                        openInMaps()
+                        showMapPicker = true
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "map")
@@ -325,14 +355,35 @@ struct VehicleDetailView: View {
         return String(format: "%.6f", coordinate.longitude)
     }
 
-    /// 用系统地图打开坐标点。
-    private func openInMaps() {
+    /// 用指定地图 App 打开坐标点。
+    /// 坐标直接使用车况原始值：坐标系未在协议中承诺，各家地图可能有偏移。
+    private func openInMaps(_ choice: MapAppChoice) {
         guard let coordinate = app.vehicleCoordinate else { return }
         // 中文要做百分号编码，否则 URL(string:) 会返回 nil。
         let query = "车辆位置".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "car"
-        let text = "https://maps.apple.com/?ll=\(coordinate.latitude),\(coordinate.longitude)&q=\(query)"
+        let text: String
+        switch choice {
+        case .apple:
+            text = "https://maps.apple.com/?ll=\(coordinate.latitude),\(coordinate.longitude)&q=\(query)"
+        case .amap:
+            text = "iosamap://viewMap?sourceApplication=CheryCarApp&poiname=\(query)&lat=\(coordinate.latitude)&lon=\(coordinate.longitude)&dev=0"
+        case .baidu:
+            text = "baidumap://map/marker?location=\(coordinate.latitude),\(coordinate.longitude)&title=\(query)&output=html&src=CheryCarApp"
+        case .tencent:
+            text = "qqmap://map/routeplan?type=drive&to=\(coordinate.latitude),\(coordinate.longitude)&policy=1&referer=CheryCarApp"
+        case .google:
+            text = "comgooglemaps://?q=\(coordinate.latitude),\(coordinate.longitude)"
+        }
         guard let url = URL(string: text) else { return }
         openURL(url)
+    }
+
+    /// 已安装的地图 App（用 canOpenURL 检测，未安装的不显示）。
+    private var availableMaps: [MapAppChoice] {
+        MapAppChoice.allCases.filter { choice in
+            guard let url = URL(string: choice.probeScheme) else { return false }
+            return UIApplication.shared.canOpenURL(url)
+        }
     }
 
     // MARK: - 行程
@@ -450,6 +501,76 @@ struct VehicleDetailView: View {
             ) { await app.air(on: false) }
         } else {
             showAirSheet = true
+        }
+    }
+
+    /// 尾门开关。当前状态未知时默认给「开启」，用户可在确认框里看到说明。
+    private func confirmTailgateAction(forceOpen: Bool? = nil) {
+        let open = forceOpen ?? (app.tailgateOpen != true)
+        pending = ControlAction(
+            title: open ? "尾门开启" : "尾门关闭",
+            detail: open
+                ? "将向车辆发送一次电动尾门开启指令。仅电动尾门车型有效，机械后备箱不会自动升起。该指令未经本 SDK 实车验证。"
+                : "将向车辆发送一次电动尾门关闭指令。该指令未经本 SDK 实车验证。",
+            unverified: true
+        ) { await app.tailgate(open: open) }
+    }
+
+    // MARK: - 小组件跳转
+
+    /// 响应小组件点击：只弹确认框，用户点确认后才发指令。
+    private func handleWidgetAction(_ action: WidgetAction) {
+        switch action {
+        case .lock:
+            pending = ControlAction(
+                title: "锁车",
+                detail: "将向车辆发送一次锁车指令。",
+                unverified: false
+            ) { await app.perform("锁车") { try await $0.lock(vin: $1) } }
+        case .unlock:
+            pending = ControlAction(
+                title: "解锁",
+                detail: "解锁会真实打开车门。车辆需联网，且该指令未经本 SDK 实车验证。",
+                unverified: true
+            ) { await app.perform("解锁") { try await $0.unlock(vin: $1, allowUnverified: true) } }
+        case .air:
+            confirmAirAction()
+        case .tailgate:
+            confirmTailgateAction(forceOpen: app.tailgateOpen != true)
+        case .location:
+            break
+        case .refresh:
+            Task { await app.refreshState() }
+        }
+    }
+}
+
+// MARK: - 地图应用选择
+
+/// 可选的地图 App。`probeScheme` 用于 canOpenURL 检测是否已安装，
+/// 必须在 Info.plist 的 LSApplicationQueriesSchemes 里声明，否则检测恒为 false。
+enum MapAppChoice: String, CaseIterable, Identifiable {
+    case apple, amap, baidu, tencent, google
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .apple: return "Apple 地图"
+        case .amap: return "高德地图"
+        case .baidu: return "百度地图"
+        case .tencent: return "腾讯地图"
+        case .google: return "Google 地图"
+        }
+    }
+
+    var probeScheme: String {
+        switch self {
+        case .apple: return "maps://"
+        case .amap: return "iosamap://"
+        case .baidu: return "baidumap://"
+        case .tencent: return "qqmap://"
+        case .google: return "comgooglemaps://"
         }
     }
 }

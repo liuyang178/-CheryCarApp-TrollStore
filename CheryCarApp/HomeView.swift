@@ -193,7 +193,14 @@ struct HomeView: View {
                     onTap: { app.tab = .vehicle }
                 )
 
-                HStack(spacing: 4) {
+                // 5 个圆钮一行放不下，用自适应网格自动换行。
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: 4),
+                        count: 4
+                    ),
+                    spacing: 14
+                ) {
                     RoundControl(
                         icon: app.doorLocked == false ? "lock.open.fill" : "lock.fill",
                         title: "车锁",
@@ -225,9 +232,27 @@ struct HomeView: View {
                         title: "定位",
                         state: app.vehicleCoordinate == nil ? "未知" : "已上报"
                     ) { app.tab = .vehicle }
+
+                    RoundControl(
+                        icon: app.tailgateOpen == true ? "car.side.rear.open.fill" : "car.side.rear.fill",
+                        title: "尾门",
+                        state: app.tailgateText,
+                        active: app.tailgateOpen == true
+                    ) { confirmTailgateAction() }
                 }
             }
         }
+    }
+
+    private func confirmTailgateAction() {
+        let open = app.tailgateOpen != true
+        confirm(ControlAction(
+            title: open ? "尾门开启" : "尾门关闭",
+            detail: open
+                ? "将向车辆发送一次电动尾门开启指令。仅电动尾门车型有效，机械后备箱不会自动升起。该指令未经本 SDK 实车验证。"
+                : "将向车辆发送一次电动尾门关闭指令。该指令未经本 SDK 实车验证。",
+            unverified: true
+        ) { await app.tailgate(open: open) })
     }
 
     private var doorText: String {

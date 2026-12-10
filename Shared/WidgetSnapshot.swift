@@ -1,0 +1,139 @@
+//
+//  WidgetSnapshot.swift
+//  CheryCarApp / CheryCarWidget 共用
+//
+//  主 App 把最近一次车况写成一份快照，小组件只读这份快照。
+//  小组件不直接联网：它拿不到主 App 钥匙串里的登录会话，
+//  所以车控一律通过 Link 跳回主 App 二次确认，不在小组件里直接发指令。
+//
+//  两个 target 都会编译本文件，因此只依赖 Foundation。
+//
+
+import Foundation
+
+/// 主 App 与小组件共享的车况快照。
+struct WidgetSnapshot: Codable, Equatable {
+    /// 是否已登录。未登录时小组件只显示「请打开 App 登录」。
+    var loggedIn: Bool
+    /// 显示用的车辆名（用户自定义昵称优先）。
+    var vehicleName: String
+    /// 综合续航数值文本，例如 "737"；无数据时为空串。
+    var rangeValue: String
+    /// 综合续航单位，例如 "km"。
+    var rangeUnit: String
+    /// 门锁文案，例如「已锁车」。
+    var doorText: String
+    /// 车窗文案，例如「车窗已关」或「车窗未知」。
+    var windowText: String
+    /// 能源文案，例如 "81%"。
+    var energyText: String
+    /// 能源图标 SF Symbol 名。
+    var energyIcon: String
+    /// 车辆上报时间（云端快照时间）。
+    var reportTime: String
+    /// 主 App 写入快照的本机时间，用于小组件显示「N 分钟前」。
+    var updatedAt: Date
+    /// 是否有可用坐标。
+    var hasCoordinate: Bool
+    var latitude: Double?
+    var longitude: Double?
+    /// 主题名（冰蓝 / 石墨 / 白色），小组件据此取强调色。
+    var themeName: String
+    /// 强调色 RGB，0–1。
+    var accentRGB: [Double]
+    /// 是否存在用户自定义车辆照片（存在则小组件从 App Group 读图）。
+    var hasCustomPhoto: Bool
+
+    /// 未登录 / 无数据时的占位快照。
+    static let placeholder = WidgetSnapshot(
+        loggedIn: false,
+        vehicleName: "奇瑞车控",
+        rangeValue: "",
+        rangeUnit: "km",
+        doorText: "请打开 App",
+        windowText: "",
+        energyText: "",
+        energyIcon: "fuelpump.fill",
+        reportTime: "",
+        updatedAt: Date(),
+        hasCoordinate: false,
+        latitude: nil,
+        longitude: nil,
+        themeName: "冰蓝",
+        accentRGB: [0.325, 0.839, 0.608],
+        hasCustomPhoto: false
+    )
+}
+
+/// 小组件点击后跳回主 App 的动作。
+/// 主 App 在 `onOpenURL` 里解析，切到车辆页并弹出二次确认。
+enum WidgetAction: String, Codable {
+    case refresh
+    case lock
+    case unlock
+    case air
+    case tailgate
+    case location
+
+    /// 自定义 URL scheme：cherycar://action?type=lock
+    static func url(for action: WidgetAction) -> URL {
+        URL(string: "cherycar://action?type=\(action.rawValue)")!
+    }
+}
+
+/// App Group 读写封装。
+///
+/// App Group 在 TrollStore 伪签名下通常可用，但不同系统版本存在差异，
+/// 所以每个读写方法都做了空值降级：拿不到容器时小组件会显示占位文案，
+/// 不会崩溃。
+enum WidgetShared {
+    static let appGroup = "group.local.chery.carapp"
+    private static let snapshotKey = "widget.snapshot"
+    private static let photoName = "widget-vehicle.png"
+
+    static var defaults: UserDefaults? {
+        UserDefaults(suiteName: appGroup)
+    }
+
+    static var containerURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    }
+
+    /// 车辆照片在 App Group 里的路径。
+    static var photoURL: URL? {
+        containerURL?.appendingPathComponent(photoName)
+    }
+
+    static func save(_ snapshot: WidgetSnapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        defaults?.set(data, forKey: snapshotKey)
+    }
+
+    static func load() -> WidgetSnapshot? {
+        guard let data = defaults?.data(forKey: snapshotKey),
+              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+        else { return nil }
+        return snapshot
+    }
+
+    /// 清除快照（退出登录时调用）。
+    /// 注意：车辆照片属于用户资产，不在这里删除 —— 退出登录只清车况快照。
+    static func clear() {
+        defaults?.removeObject(forKey: snapshotKey)
+    }
+
+    /// 把用户自定义车辆照片同步一份到 App Group，供小组件读取。
+    static func savePhoto(_ data: Data?) {
+        guard let photoURL else { return }
+        if let data {
+            try? data.write(to: photoURL, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: photoURL)
+        }
+    }
+
+    static func loadPhotoData() -> Data? {
+        guard let photoURL, let data = try? Data(contentsOf: photoURL) else { return nil }
+        return data
+    }
+}

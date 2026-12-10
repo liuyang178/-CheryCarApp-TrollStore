@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  小组件扩展的 entitlements。
+	  App Group 必须和主 App 完全一致（group.local.chery.carapp），
+	  否则 WidgetShared 读不到主 App 写入的车况快照，小组件只会显示占位文案。
+	-->
+	<key>application-identifier</key>
+	<string>CHERY00000.local.chery.carapp.widget</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>CHERY00000</string>
+	<key>get-task-allow</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.local.chery.carapp</string>
+	</array>
+</dict>
+</plist>

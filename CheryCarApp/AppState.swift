@@ -12,7 +12,9 @@
 
 import Foundation
 import SwiftUI
+import WidgetKit
 import CheryVehicleSDK
+import UIKit
 
 @MainActor
 final class AppState: ObservableObject {
@@ -173,6 +175,7 @@ final class AppState: ObservableObject {
             vehicleNickname = trimmed
             UserDefaults.standard.set(trimmed, forKey: Self.nicknameKey(selectedVIN))
         }
+        publishWidgetSnapshot()
     }
 
     /// VIN 尾号，用于界面展示（不展示完整 VIN）。
@@ -211,10 +214,22 @@ final class AppState: ObservableObject {
         var colorScheme: ColorScheme {
             self == .white ? .light : .dark
         }
+
+        /// 强调色的 RGB 分量（0–1），供小组件快照使用（小组件不持有 AppState）。
+        var accentComponents: [Double] {
+            switch self {
+            case .iceBlue: return [0.325, 0.839, 0.608]
+            case .graphite: return [0.478, 0.647, 0.973]
+            case .white: return [0.055, 0.600, 0.420]
+            }
+        }
     }
 
     @Published var theme: Theme {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey) }
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey)
+            publishWidgetSnapshot()
+        }
     }
 
     /// 用户自定义车辆照片的文件名（存在 App 私有容器内），nil 表示用内置车图。
@@ -264,6 +279,8 @@ final class AppState: ObservableObject {
             try? FileManager.default.removeItem(at: photoURL)
             vehiclePhotoName = nil
             UserDefaults.standard.removeObject(forKey: Self.photoKey)
+            WidgetShared.savePhoto(nil)
+            publishWidgetSnapshot()
             return
         }
         let resized = image.resized(maxSide: 1400)
@@ -279,6 +296,8 @@ final class AppState: ObservableObject {
             try? url.setResourceValues(values)
             vehiclePhotoName = "vehicle-photo.png"
             UserDefaults.standard.set(vehiclePhotoName, forKey: Self.photoKey)
+            WidgetShared.savePhoto(data)
+            publishWidgetSnapshot()
         } catch {
             notice = "保存照片失败：\(error.localizedDescription)"
         }
@@ -387,6 +406,37 @@ final class AppState: ObservableObject {
         ]
     }
 
+    /// 车窗状态文案。原始码是协议相关枚举，未核实前只区分开/关/未知，
+    /// 这里按 SDK 文档只做「有上报/未知」区分，不猜具体含义。
+    var windowText: String {
+        windowKnown ? "车窗有上报" : "车窗未知"
+    }
+
+    /// 电动尾门：1=打开，0=关闭（SDK 已按平台转换）。
+    /// DTSP 走 liftgateOperateState；该字段缺失时返回 nil，界面显示「未知」。
+    var tailgateOpen: Bool? {
+        switch text("trunkDoor") {
+        case "1": return true
+        case "0": return false
+        default:
+            // DTSP 的电动尾门反馈字段，原始码未核实，只在 trunkDoor 缺失时兜底判断「有上报」
+            return nil
+        }
+    }
+
+    /// 尾门是否上报了状态（有值但含义未知时也返回 true）。
+    var tailgateKnown: Bool {
+        raw("trunkDoor") != nil || raw("liftgateState") != nil
+    }
+
+    var tailgateText: String {
+        switch tailgateOpen {
+        case .some(true): return "已打开"
+        case .some(false): return "已关闭"
+        case .none: return tailgateKnown ? "有上报" : "未知"
+        }
+    }
+
     // MARK: - 车辆定位
 
     struct VehicleCoordinate {
@@ -451,9 +501,11 @@ final class AppState: ObservableObject {
                 await loadVehicles()
             } else {
                 phase = .loggedOut
+                publishWidgetSnapshot()
             }
         } catch {
             phase = .loggedOut
+            publishWidgetSnapshot()
             notice = "初始化失败：\(describe(error))"
         }
     }
@@ -540,6 +592,105 @@ final class AppState: ObservableObject {
         state = nil
         selectedVIN = ""
         phase = .loggedOut
+        // 只清快照，保留 App Group 里的车辆照片（用户资产，退出登录不该删）。
+        WidgetShared.save(.placeholder)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: - 小组件跳转
+
+    /// 小组件点击后跳回主 App 的动作。
+    /// 小组件不直接发车控，这里只记录「用户想做什么」，
+    /// 由车辆页弹出二次确认，用户点确认后才真正发指令。
+    @Published var pendingWidgetAction: WidgetAction?
+
+    /// 解析 cherycar://action?type=xxx
+    /// 返回是否成功识别。未登录或无法识别时返回 false，不做任何车控。
+    @discardableResult
+    func handleWidgetURL(_ url: URL) -> Bool {
+        guard url.scheme == "cherycar", url.host == "action",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let type = components.queryItems?.first(where: { $0.name == "type" })?.value,
+              let action = WidgetAction(rawValue: type)
+        else { return false }
+
+        guard phase == .loggedIn else {
+            notice = "请先登录"
+            return false
+        }
+
+        if action == .refresh {
+            Task { await refreshState() }
+            return true
+        }
+
+        tab = .vehicle
+        pendingWidgetAction = action
+        return true
+    }
+
+    // MARK: - 小组件快照
+
+    /// 把当前车况写进 App Group，并通知小组件刷新。
+    /// 小组件自己拿不到钥匙串里的登录会话，所以只读快照、不直接发车控。
+    func publishWidgetSnapshot() {
+        guard phase == .loggedIn, !selectedVIN.isEmpty else {
+            // 未登录时只清快照，不动 App Group 里的车辆照片 ——
+            // 照片是用户资产，退出登录不该把它删掉。
+            WidgetShared.save(.placeholder)
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
+        let total = number("mileageSurplus")
+        let oil = number("oilSurplus")
+        let energy = state?.energy
+        let battery = energy?.batteryPercent
+
+        // 能源文案：优先电量百分比，其次油量百分比，都没有就留空。
+        let energyText: String
+        let energyIcon: String
+        if let battery {
+            energyText = "\(Int(battery.rounded()))%"
+            energyIcon = "bolt.fill"
+        } else if let oil {
+            energyText = "\(Int(oil.rounded()))%"
+            energyIcon = "fuelpump.fill"
+        } else {
+            energyText = ""
+            energyIcon = "fuelpump.fill"
+        }
+
+        let rgb = theme.accentComponents
+        let snapshot = WidgetSnapshot(
+            loggedIn: true,
+            vehicleName: displayVehicleName,
+            rangeValue: total.map { format($0) } ?? "",
+            rangeUnit: "km",
+            doorText: widgetDoorText,
+            windowText: windowText,
+            energyText: energyText,
+            energyIcon: energyIcon,
+            reportTime: reportTime,
+            updatedAt: Date(),
+            hasCoordinate: vehicleCoordinate != nil,
+            latitude: vehicleCoordinate?.latitude,
+            longitude: vehicleCoordinate?.longitude,
+            themeName: theme.rawValue,
+            accentRGB: rgb,
+            hasCustomPhoto: vehiclePhotoName != nil
+        )
+        WidgetShared.save(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// 小组件用的门锁文案。
+    private var widgetDoorText: String {
+        switch doorLocked {
+        case .some(true): return "已锁车"
+        case .some(false): return "已解锁"
+        case .none: return "车锁未知"
+        }
     }
 
     private func persist(_ client: CheryClient) async throws {
@@ -583,6 +734,7 @@ final class AppState: ObservableObject {
             let snapshot = try await client.state(vin: selectedVIN)
             state = snapshot
             parseTyres(from: snapshot)
+            publishWidgetSnapshot()
         } catch {
             notice = "读取车况失败：\(describe(error))"
         }
@@ -655,6 +807,16 @@ final class AppState: ObservableObject {
     /// DTSP 只支持整车控制，不支持单窗参数。
     func window(_ mode: String, title: String) async {
         await perform(title) { try await $0.controlWindows(mode: mode, vin: $1) }
+    }
+
+    /// 电动尾门开/关。
+    /// SDK 的 controlTailgate 在 DTSP 上映射到 liftgateOperateState（controlType 1=开 / 0=关）。
+    /// 该动作未经本 SDK 实车验证，必须显式传 allowUnverified。
+    func tailgate(open: Bool) async {
+        let title = open ? "尾门开启" : "尾门关闭"
+        await perform(title) {
+            try await $0.controlTailgate(mode: open ? "open" : "close", vin: $1, allowUnverified: true)
+        }
     }
 
     /// 空调开关。开启时带上用户选定的温度。

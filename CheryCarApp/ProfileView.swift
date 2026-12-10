@@ -10,6 +10,7 @@
 
 import SwiftUI
 import CheryVehicleSDK
+import UIKit
 
 struct ProfileView: View {
     @EnvironmentObject private var app: AppState
@@ -21,6 +22,7 @@ struct ProfileView: View {
     @State private var showAbout = false
     @State private var showDiagnostics = false
     @State private var showNameEditor = false
+    @State private var showWidgetGuide = false
 
     /// 项目仓库地址，「有问题联系我仓库」直接跳这里。
     private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
@@ -67,6 +69,9 @@ struct ProfileView: View {
             ) { newName in
                 app.setVehicleNickname(newName)
             }
+        }
+        .sheet(isPresented: $showWidgetGuide) {
+            WidgetGuideSheet()
         }
         .confirmationDialog(
             Text("退出登录"),
@@ -129,6 +134,14 @@ struct ProfileView: View {
                         app.setVehiclePhoto(nil)
                     }
                 }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "square.grid.2x2",
+                    title: "桌面小组件",
+                    value: "使用说明"
+                ) { showWidgetGuide = true }
             }
         }
     }
@@ -251,6 +264,89 @@ private struct VehicleNameSheet: View {
             .onAppear { draft = current }
         }
         .navigationViewStyle(.stack)
+    }
+}
+
+// MARK: - 小组件说明
+
+private struct WidgetGuideSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    section("怎么添加") {
+                        Text("""
+                        长按桌面空白处 → 左上角「+」→ 搜索「奇瑞车控」→ 选择小号或中号小组件 → 添加。
+                        """)
+                    }
+
+                    section("小组件显示什么") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach([
+                                "车辆名与综合续航",
+                                "门锁、车窗状态",
+                                "电量或油量余量",
+                                "距离上次刷新的时间"
+                            ], id: \.self) { item in
+                                HStack(alignment: .top, spacing: 6) {
+                                    Text("·")
+                                    Text(item)
+                                }
+                                .font(.subheadline)
+                            }
+                        }
+                    }
+
+                    section("点动作按钮会怎样") {
+                        Text("""
+                        中号小组件底部有「锁车 / 解锁 / 空调 / 尾门」四个按钮。\
+                        点击后会打开 App 并弹出确认框，你点确认后才真正发送指令 —— \
+                        小组件本身不会直接控车，这是出于安全考虑。
+                        """)
+                    }
+
+                    section("数据怎么更新") {
+                        Text("""
+                        小组件无法自己联网（它拿不到登录会话）。\
+                        它显示的是 App 最近一次刷新车况时写下的快照。\
+                        所以想让小组件变新，需要先打开 App 下拉刷新一次。\
+                        桌面上的「N 分钟前」就是这个快照的写入时间。
+                        """)
+                    }
+
+                    section("如果小组件一直空白") {
+                        Text("""
+                        说明 App Group 权限在你的系统上没生效。\
+                        可以在本页面下拉刷新车况后重新添加小组件试试；\
+                        仍然不行请到仓库反馈，我会换一种共享方式。
+                        """)
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("桌面小组件")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.bold())
+            content()
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -420,7 +516,9 @@ private struct AboutSheet: View {
                                 "关闭发动机",
                                 "空调开启 / 关闭",
                                 "鸣笛闪灯寻车",
-                                "车辆定位（仅读取车况坐标）"
+                                "车辆定位（仅读取车况坐标）",
+                                "电动尾门开启 / 关闭",
+                                "桌面小组件（依赖 App Group 权限）"
                             ], id: \.self) { item in
                                 HStack(alignment: .top, spacing: 6) {
                                     Text("·")

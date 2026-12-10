@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!--
-	  TrollStore 专用 entitlements。
+	  TrollStore 专用 entitlements（主 App）。
 
 	  用途：在 GitHub Actions 等没有 Apple 开发者账号的机器上，用 ldid 做伪签名。
 	  TrollStore 安装时会用伪根证书重新签名并保留这里声明的权限。
@@ -16,6 +16,8 @@
 	  - keychain-access-groups：本 App 用钥匙串保存登录会话，需要显式声明。
 	    如果去掉这一项，钥匙串会返回 errSecMissingEntitlement(-34018)；
 	    App 已内置文件降级，不会因此失去车控能力。
+	  - com.apple.security.application-groups：桌面小组件要通过 App Group 读车况快照。
+	    主 App 和小组件扩展必须声明同一个 group，否则小组件读不到数据。
 	-->
 	<key>application-identifier</key>
 	<string>CHERY00000.local.chery.carapp</string>
@@ -26,6 +28,10 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>CHERY00000.local.chery.carapp</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.local.chery.carapp</string>
 	</array>
 </dict>
 </plist>

@@ -19,15 +19,42 @@ targets:
     platform: iOS
     sources:
       - path: CheryCarApp
+      # 小组件与主 App 共用的快照模型（两个 target 都会编译）
+      - path: Shared
     dependencies:
       - package: CheryVehicleSDK
         product: CheryVehicleSDK
+      - target: CheryCarWidget
+        embed: true
+    info:
+      # 数组类键（URL scheme、地图白名单）必须写在 Info.plist 里，
+      # INFOPLIST_KEY_ 前缀只支持标量。
+      path: Supporting/CheryCarApp-Info.plist
+      properties:
+        CFBundleDisplayName: 奇瑞车控
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryUsageDescription: 用于选择一张车辆照片展示在首页，不会读取其他照片。
+        # 小组件点击跳回 App：cherycar://action?type=lock
+        CFBundleURLTypes:
+          - CFBundleURLName: local.chery.carapp
+            CFBundleURLSchemes:
+              - cherycar
+        # iOS 9+ 用 canOpenURL 检测第三方地图必须在这里声明，
+        # 没声明的 scheme 一律返回 false，「选择地图应用」列表就会只剩 Apple 地图。
+        LSApplicationQueriesSchemes:
+          - maps
+          - iosamap
+          - baidumap
+          - qqmap
+          - comgooglemaps
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.6"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "7"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
@@ -38,17 +65,34 @@ targets:
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGNING_ALLOWED: NO
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_CFBundleDisplayName: 奇瑞车控
         # 图标：指向 Assets.xcassets 里的 AppIcon。
         # 不配这一项时 Xcode 不会把图标写进 Info.plist，IPA 装上就是白板图标。
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # 不要配 INFOPLIST_KEY_UIUserInterfaceStyle。
         # 这里原本写死 Dark，会让 Info.plist 强制深色，白色主题就永远切不成浅色。
         # 外观现在由 RootView 里的 .preferredColorScheme(app.theme.colorScheme) 控制。
-        # 「我的 → 车辆照片」用 UIImagePickerController 选图。
-        # 不声明用途时系统会直接终止 App，必须配。
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 用于选择一张车辆照片展示在首页，不会读取其他照片。
+
+  CheryCarWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CheryCarWidget
+      - path: Shared
+    info:
+      path: Supporting/CheryCarWidget-Info.plist
+      properties:
+        CFBundleDisplayName: 车辆状态
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "7"
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
