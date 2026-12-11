@@ -94,6 +94,10 @@ struct WidgetSnapshot: Codable, Equatable {
     var carColorName: String?
     /// 内置车图车色 RGB，0–1；旧快照没有此字段，故为可选。
     var carColorRGB: [Double]?
+    /// 车模朝向：true = 车头朝左（180°），false / nil = 车头朝右（0°）。
+    var carFlipped: Bool?
+    /// 车模缩放，0.8–1.3；旧快照没有此字段，故为可选。
+    var carScale: Double?
 
     /// 未登录 / 无数据时的占位快照。
     static let placeholder = WidgetSnapshot(
@@ -116,7 +120,9 @@ struct WidgetSnapshot: Codable, Equatable {
         hasCustomPhoto: false,
         carModel: "保时捷 911",
         carColorName: "星空蓝",
-        carColorRGB: [0.10, 0.25, 0.62]
+        carColorRGB: [0.10, 0.25, 0.62],
+        carFlipped: false,
+        carScale: 1.0
     )
 
     /// 小组件画廊 / 预览用的示例快照（带真实版式数据）。
@@ -142,7 +148,9 @@ struct WidgetSnapshot: Codable, Equatable {
         hasCustomPhoto: false,
         carModel: "保时捷 911",
         carColorName: "星空蓝",
-        carColorRGB: [0.10, 0.25, 0.62]
+        carColorRGB: [0.10, 0.25, 0.62],
+        carFlipped: false,
+        carScale: 1.0
     )
 }
 
