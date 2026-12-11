@@ -29,7 +29,7 @@ final class AppState: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: Self.themeKey)
         theme = Theme(rawValue: saved ?? "") ?? .iceBlue
         vehiclePhotoName = UserDefaults.standard.string(forKey: Self.photoKey)
-        carModelRaw = UserDefaults.standard.string(forKey: Self.carModelKey) ?? CarModelStyle.suv.rawValue
+        carModelRaw = UserDefaults.standard.string(forKey: Self.carModelKey) ?? CarModelStyle.porsche.rawValue
         carColorName = UserDefaults.standard.string(forKey: Self.carColorKey) ?? CarPalette.all[3].name
         // 旧版本把车辆照片存成 JPEG，透明区域会被压成白色（也就是首页那块白底）。
         // 升级后直接作废旧图，回到内置的透明车图；用户可重新选一张。
@@ -274,7 +274,7 @@ final class AppState: ObservableObject {
     /// 用户自定义车辆名（按 VIN 保存），nil 表示用服务端返回的名称。
     @Published private(set) var vehicleNickname: String?
 
-    /// 内置车图车型（SUV / 轿车 / MPV / 皮卡），在「我的 → 车模与车色」里改。
+    /// 内置豪车车模（保时捷 911 / 兰博基尼 / 法拉利等 10 款），在「我的 → 车模与车色」里改。
     @Published var carModelRaw: String {
         didSet {
             UserDefaults.standard.set(carModelRaw, forKey: Self.carModelKey)

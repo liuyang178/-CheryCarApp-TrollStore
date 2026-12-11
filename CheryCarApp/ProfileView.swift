@@ -431,7 +431,7 @@ private struct CarStyleSheet: View {
 
                     Text("车型")
                         .font(.headline)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
                         ForEach(CarModelStyle.allCases) { model in
                             chip(title: model.rawValue, selected: app.carModelRaw == model.rawValue) {
                                 app.carModelRaw = model.rawValue
@@ -447,7 +447,7 @@ private struct CarStyleSheet: View {
                         }
                     }
 
-                    Text("改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
+                    Text("10 款豪车车模为风格化示意，不是品牌官方车模图。改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
