@@ -88,6 +88,12 @@ struct WidgetSnapshot: Codable, Equatable {
     var accentRGB: [Double]
     /// 是否存在用户自定义车辆照片（存在则小组件从 App Group 读图）。
     var hasCustomPhoto: Bool
+    /// 内置车图车型（SUV / 轿车 / MPV / 皮卡）；旧快照没有此字段，故为可选。
+    var carModel: String?
+    /// 内置车图车色名，例如「星空蓝」；旧快照没有此字段，故为可选。
+    var carColorName: String?
+    /// 内置车图车色 RGB，0–1；旧快照没有此字段，故为可选。
+    var carColorRGB: [Double]?
 
     /// 未登录 / 无数据时的占位快照。
     static let placeholder = WidgetSnapshot(
@@ -107,7 +113,36 @@ struct WidgetSnapshot: Codable, Equatable {
         longitude: nil,
         themeName: "冰蓝",
         accentRGB: [0.325, 0.839, 0.608],
-        hasCustomPhoto: false
+        hasCustomPhoto: false,
+        carModel: "SUV",
+        carColorName: "星空蓝",
+        carColorRGB: [0.10, 0.25, 0.62]
+    )
+
+    /// 小组件画廊 / 预览用的示例快照（带真实版式数据）。
+    /// 注意：这不是占位快照，绝不能写进 App Group 当真实数据用；
+    /// 未登录时写入的仍然是上面的 placeholder。
+    static let preview = WidgetSnapshot(
+        loggedIn: true,
+        vehicleName: "奇瑞车控",
+        rangeValue: "737",
+        rangeUnit: "km",
+        doorText: "已锁车",
+        windowText: "车窗已关",
+        energyText: "81%",
+        energyIcon: "bolt.fill",
+        fuelText: "",
+        reportTime: "",
+        updatedAt: Date(),
+        hasCoordinate: false,
+        latitude: nil,
+        longitude: nil,
+        themeName: "冰蓝",
+        accentRGB: [0.325, 0.839, 0.608],
+        hasCustomPhoto: false,
+        carModel: "SUV",
+        carColorName: "星空蓝",
+        carColorRGB: [0.10, 0.25, 0.62]
     )
 }
 
