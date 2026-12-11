@@ -11,6 +11,7 @@
 import SwiftUI
 import CheryVehicleSDK
 import UIKit
+import Photos
 
 struct ProfileView: View {
     @EnvironmentObject private var app: AppState
@@ -25,6 +26,7 @@ struct ProfileView: View {
     @State private var showNameEditor = false
     @State private var showWidgetGuide = false
     @State private var showWidgetCheck = false
+    @State private var showDonate = false
 
     /// 项目仓库地址，「有问题联系我仓库」直接跳这里。
     private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
@@ -81,6 +83,9 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showWidgetCheck) {
             WidgetCheckSheet()
+        }
+        .sheet(isPresented: $showDonate) {
+            DonateSheet()
         }
         .confirmationDialog(
             Text("退出登录"),
@@ -220,6 +225,10 @@ struct ProfileView: View {
                 Divider().overlay(Color.appStroke)
                 MenuRow(icon: "shield.lefthalf.filled", title: "免责声明", value: "查看") {
                     showAbout = true
+                }
+                Divider().overlay(Color.appStroke)
+                MenuRow(icon: "heart", title: "自愿赞赏", value: "完全自愿") {
+                    showDonate = true
                 }
             }
         }
@@ -612,6 +621,111 @@ private struct DiagnosticsSheet: View {
 
 // MARK: - 关于与免责
 
+// MARK: - 自愿赞赏
+
+/// 自愿赞赏页：支付宝 / 微信二维码，可保存到相册后扫码。
+/// 赞赏完全自愿，不解锁功能，不代表购买服务或车型兼容承诺。
+private struct DonateSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.appAccent) private var accent
+
+    @State private var channel = 0 // 0 支付宝，1 微信
+    @State private var saveText: String?
+
+    private var imageName: String { channel == 0 ? "DonateAlipay" : "DonateWeChat" }
+    private var channelName: String { channel == 0 ? "支付宝" : "微信" }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("如果这个 App 对你有帮助，你也愿意的话，可以自愿赞赏，支持后续协议适配和测试维护。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Text("赞赏完全自愿，不解锁任何功能，不代表购买服务，也不代表任何车型兼容承诺。不赞赏也完全不影响使用。")
+                        .font(.subheadline.bold())
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 14))
+
+                    Picker("赞赏方式", selection: $channel) {
+                        Text("支付宝").tag(0)
+                        Text("微信").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: channel) { _ in saveText = nil }
+
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 460)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+
+                    Button {
+                        saveQRCode()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.down")
+                            Text("保存\(channelName)二维码到相册")
+                        }
+                        .font(.subheadline.bold())
+                        .foregroundStyle(accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+
+                    if let saveText {
+                        Text(saveText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+
+                    Text("保存后打开支付宝或微信，用「扫一扫」从相册选择这张二维码即可。也可以用另一台手机直接扫上面的码。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("自愿赞赏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func saveQRCode() {
+        guard let image = UIImage(named: imageName) else {
+            saveText = "二维码图片读取失败"
+            return
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async {
+                    saveText = "没有相册写入权限，请在系统设置里允许后重试"
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            } completionHandler: { success, _ in
+                DispatchQueue.main.async {
+                    saveText = success ? "已保存到相册" : "保存失败，请重试"
+                }
+            }
+        }
+    }
+}
+
 private struct AboutSheet: View {
     @Environment(\.presentationMode) private var presentationMode
     @Environment(\.openURL) private var openURL
@@ -656,6 +770,21 @@ private struct AboutSheet: View {
                                 }
                             }
                         }
+                    }
+
+                    section("项目说明") {
+                        Text("""
+                        本 App 是基于 chery-cloud-sdk 的 Swift Package 封装的 iOS 客户端。
+                        非官方，仅供车主本人用自己账号使用自己的车。
+                        """)
+                    }
+
+                    section("自愿赞赏") {
+                        Text("""
+                        如果你愿意，也可以自愿赞赏，支持后续协议适配和测试维护。
+                        赞赏完全自愿，不解锁功能，不代表购买服务或车型兼容承诺。
+                        二维码在「我的 → 自愿赞赏」里。
+                        """)
                     }
 
                     section("免责声明") {
