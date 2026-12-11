@@ -228,7 +228,9 @@ struct VehicleWidgetView: View {
             // 内置矢量车图：车型与车色跟随主 App「车模与车色」设置。
             VehicleIllustration(
                 modelRaw: snapshot.carModel,
-                colorRGB: snapshot.carColorRGB ?? CarPalette.all[3].rgb
+                colorRGB: snapshot.carColorRGB ?? CarPalette.all[3].rgb,
+                flipped: snapshot.carFlipped ?? false,
+                scale: snapshot.carScale ?? 1.0
             )
             .frame(width: 132, height: 58)
         }
