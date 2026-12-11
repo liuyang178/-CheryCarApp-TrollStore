@@ -145,7 +145,10 @@ enum WidgetSelfCheck {
         //    闭包里不能再改外面的 items（逃逸闭包捕获可变局部变量在并发检查下会报错），
         //    所以这里用 baseItems 拼出新数组。
         let baseItems = items
-        WidgetCenter.shared.getCurrentConfigurations { configurations in
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            // getCurrentConfigurations 回调的是 Result<[WidgetInfo], Error>，
+            // 不是直接的数组；先解包，失败时按「桌面未添加」处理。
+            let configurations = (try? result.get()) ?? []
             let kinds = configurations.map { $0.kind }
             let added = kinds.contains("CheryCarWidget")
             let addedItem = WidgetCheckItem(
