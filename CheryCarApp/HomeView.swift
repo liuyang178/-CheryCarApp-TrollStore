@@ -192,19 +192,17 @@ struct HomeView: View {
 
     @ViewBuilder
     private var vehicleArt: some View {
-        if let image = app.vehicleDisplayImage {
-            // 透明底车图：不加背景、不裁圆角，任何主题下都只显示车身。
+        if let image = app.vehiclePhoto {
+            // 用户自定义照片优先：不加背景、不裁圆角。
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
                 .frame(maxHeight: 190)
                 .frame(maxWidth: .infinity)
         } else {
-            Image(systemName: "car.side.fill")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 88)
-                .foregroundStyle(accent)
+            // 内置矢量车图：车型与车色在「我的 → 车模与车色」里改。
+            VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
+                .frame(height: 170)
                 .frame(maxWidth: .infinity)
         }
     }

@@ -18,6 +18,7 @@ struct ProfileView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var showPhotoPicker = false
+    @State private var showCarStyle = false
     @State private var showLogoutConfirm = false
     @State private var showAbout = false
     @State private var showDiagnostics = false
@@ -56,6 +57,10 @@ struct ProfileView: View {
             PhotoPicker { image in
                 app.setVehiclePhoto(image)
             }
+        }
+        .sheet(isPresented: $showCarStyle) {
+            CarStyleSheet()
+                .environmentObject(app)
         }
         .sheet(isPresented: $showAbout) {
             AboutSheet()
@@ -123,6 +128,14 @@ struct ProfileView: View {
                     title: "车辆名称",
                     value: app.vehicleNickname == nil ? "默认" : "已自定义"
                 ) { showNameEditor = true }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "car.side.fill",
+                    title: "车模与车色",
+                    value: "\(app.carModelRaw) · \(app.carColorName)"
+                ) { showCarStyle = true }
 
                 Divider().overlay(Color.appStroke)
 
@@ -375,6 +388,126 @@ private struct WidgetGuideSheet: View {
 }
 
 // MARK: - 照片选择
+
+// MARK: - 车模与车色
+
+/// 选择内置车图的车型与车色，点选即时生效并同步到桌面小组件。
+/// 用户自定义照片仍然优先；想看改色效果先在下方「恢复内置车图」。
+private struct CarStyleSheet: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.appAccent) private var accent
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    // 实时预览
+                    VStack(spacing: 6) {
+                        VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
+                            .frame(height: 150)
+                            .frame(maxWidth: .infinity)
+                        Text("\(app.carModelRaw) · \(app.carColorName)")
+                            .font(.subheadline.bold())
+                        if app.vehiclePhoto != nil {
+                            Text("当前首页显示的是自定义照片，恢复内置车图后才会显示这里的车型与车色。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.appCard, in: RoundedRectangle(cornerRadius: 18))
+
+                    Text("车型")
+                        .font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                        ForEach(CarModelStyle.allCases) { model in
+                            chip(title: model.rawValue, selected: app.carModelRaw == model.rawValue) {
+                                app.carModelRaw = model.rawValue
+                            }
+                        }
+                    }
+
+                    Text("车色")
+                        .font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                        ForEach(CarPalette.all) { option in
+                            colorChip(option)
+                        }
+                    }
+
+                    Text("改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("车模与车色")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
+    }
+
+    private func chip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundStyle(selected ? accent : .primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 999)
+                        .fill(selected ? accent.opacity(0.16) : Color.appCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999)
+                        .stroke(selected ? accent : Color.appStroke, lineWidth: selected ? 1.6 : 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func colorChip(_ option: CarColorOption) -> some View {
+        let selected = app.carColorName == option.name
+        return Button {
+            app.carColorName = option.name
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(option.color)
+                    .frame(width: 20, height: 20)
+                    .overlay(Circle().stroke(Color.appStroke, lineWidth: 1))
+                Text(option.name)
+                    .font(.subheadline)
+                    .foregroundStyle(selected ? accent : .primary)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.bold())
+                        .foregroundStyle(accent)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 999)
+                    .fill(selected ? accent.opacity(0.16) : Color.appCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 999)
+                    .stroke(selected ? accent : Color.appStroke, lineWidth: selected ? 1.6 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 private struct PhotoPicker: UIViewControllerRepresentable {
     let completion: (UIImage?) -> Void

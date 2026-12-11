@@ -100,21 +100,16 @@ struct VehicleDetailView: View {
     private var summaryCard: some View {
         Card {
             HStack(spacing: 14) {
-                if let image = app.vehicleDisplayImage {
-                    // 透明底车图：不加底色、不裁圆角，只显示车身。
+                if let image = app.vehiclePhoto {
+                    // 用户自定义照片优先。
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
                         .frame(width: 112, height: 68)
                 } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.appBackground)
-                            .frame(width: 96, height: 68)
-                        Image(systemName: "car.side.fill")
-                            .font(.title2)
-                            .foregroundStyle(accent)
-                    }
+                    // 内置矢量车图，与首页 / 小组件同车型同车色。
+                    VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
+                        .frame(width: 112, height: 68)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
