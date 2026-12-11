@@ -108,7 +108,7 @@ struct VehicleDetailView: View {
                         .frame(width: 112, height: 68)
                 } else {
                     // 内置矢量车图，与首页 / 小组件同车型同车色。
-                    VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
+                    VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb, flipped: app.carFlipped, scale: app.carScale)
                         .frame(width: 112, height: 68)
                 }
 

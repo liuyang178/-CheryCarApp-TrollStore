@@ -400,7 +400,8 @@ private struct WidgetGuideSheet: View {
 
 // MARK: - 车模与车色
 
-/// 选择内置车图的车型与车色，点选即时生效并同步到桌面小组件。
+/// 车模设置：写实车模预览 + 车漆圆球 + 朝向与缩放 + 更换车模，
+/// 点选即时生效并同步到首页、车辆页和桌面小组件。
 /// 用户自定义照片仍然优先；想看改色效果先在下方「恢复内置车图」。
 private struct CarStyleSheet: View {
     @EnvironmentObject private var app: AppState
@@ -413,13 +414,18 @@ private struct CarStyleSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     // 实时预览
                     VStack(spacing: 6) {
-                        VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
-                            .frame(height: 150)
-                            .frame(maxWidth: .infinity)
+                        VehicleIllustration(
+                            modelRaw: app.carModelRaw,
+                            colorRGB: app.carColor.rgb,
+                            flipped: app.carFlipped,
+                            scale: app.carScale
+                        )
+                        .frame(height: 160)
+                        .frame(maxWidth: .infinity)
                         Text("\(app.carModelRaw) · \(app.carColorName)")
                             .font(.subheadline.bold())
                         if app.vehiclePhoto != nil {
-                            Text("当前首页显示的是自定义照片，恢复内置车图后才会显示这里的车型与车色。")
+                            Text("当前首页显示的是自定义照片，恢复内置车图后才会显示这里的车模与车漆。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -429,25 +435,60 @@ private struct CarStyleSheet: View {
                     .frame(maxWidth: .infinity)
                     .background(Color.appCard, in: RoundedRectangle(cornerRadius: 18))
 
-                    Text("车型")
-                        .font(.headline)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
-                        ForEach(CarModelStyle.allCases) { model in
-                            chip(title: model.rawValue, selected: app.carModelRaw == model.rawValue) {
-                                app.carModelRaw = model.rawValue
+                    // 车漆
+                    HStack {
+                        Text("车漆")
+                            .font(.headline)
+                        Spacer()
+                        Text(app.carColorName)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(CarPalette.all) { option in
+                                paintBall(option)
                             }
                         }
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 2)
                     }
 
-                    Text("车色")
+                    // 朝向与缩放
+                    Text("朝向与缩放")
                         .font(.headline)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
-                        ForEach(CarPalette.all) { option in
-                            colorChip(option)
+                    HStack(spacing: 10) {
+                        chip(title: "0° 车头朝右", selected: !app.carFlipped) {
+                            app.carFlipped = false
+                        }
+                        chip(title: "180° 车头朝左", selected: app.carFlipped) {
+                            app.carFlipped = true
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        Text("缩放 \(Int((app.carScale * 100).rounded()))%")
+                            .font(.subheadline)
+                            .frame(width: 86, alignment: .leading)
+                        Slider(value: $app.carScale, in: 0.8...1.3, step: 0.05)
+                            .accentColor(accent)
+                        Button("重置") {
+                            app.carScale = 1.0
+                            app.carFlipped = false
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(accent)
+                    }
+
+                    // 更换车模
+                    Text("更换车模")
+                        .font(.headline)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        ForEach(CarModelStyle.allCases) { model in
+                            modelCard(model)
                         }
                     }
 
-                    Text("10 款豪车车模为风格化示意，不是品牌官方车模图。改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
+                    Text("10 款写实车模图，改色为色相变换、即时生效。改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -483,35 +524,59 @@ private struct CarStyleSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func colorChip(_ option: CarColorOption) -> some View {
+    /// 车漆圆球：高光球面 + 选中蓝圈，和参考图一样的选色方式。
+    private func paintBall(_ option: CarColorOption) -> some View {
         let selected = app.carColorName == option.name
         return Button {
             app.carColorName = option.name
         } label: {
-            HStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Circle()
-                    .fill(option.color)
-                    .frame(width: 20, height: 20)
-                    .overlay(Circle().stroke(Color.appStroke, lineWidth: 1))
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.85), option.color, option.color.opacity(0.75)],
+                            center: UnitPoint(x: 0.32, y: 0.28),
+                            startRadius: 2,
+                            endRadius: 34
+                        )
+                    )
+                    .frame(width: 52, height: 52)
+                    .overlay(
+                        Circle().stroke(selected ? accent : Color.appStroke, lineWidth: selected ? 2.6 : 1)
+                            .padding(selected ? -4 : 0)
+                    )
                 Text(option.name)
-                    .font(.subheadline)
-                    .foregroundStyle(selected ? accent : .primary)
-                Spacer(minLength: 0)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.bold())
-                        .foregroundStyle(accent)
-                }
+                    .font(.caption)
+                    .foregroundStyle(selected ? accent : .secondary)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .frame(width: 64)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 车模卡片：缩略预览（跟随当前车漆）+ 名称。
+    private func modelCard(_ model: CarModelStyle) -> some View {
+        let selected = app.carModelRaw == model.rawValue
+        return Button {
+            app.carModelRaw = model.rawValue
+        } label: {
+            VStack(spacing: 6) {
+                VehicleIllustration(modelRaw: model.rawValue, colorRGB: app.carColor.rgb)
+                    .frame(height: 52)
+                    .frame(maxWidth: .infinity)
+                Text(model.rawValue)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(selected ? accent : .primary)
+            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 8)
             .background(
-                RoundedRectangle(cornerRadius: 999)
-                    .fill(selected ? accent.opacity(0.16) : Color.appCard)
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(selected ? accent.opacity(0.12) : Color.appCard)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 999)
-                    .stroke(selected ? accent : Color.appStroke, lineWidth: selected ? 1.6 : 1)
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(selected ? accent : Color.appStroke, lineWidth: selected ? 1.8 : 1)
             )
         }
         .buttonStyle(.plain)

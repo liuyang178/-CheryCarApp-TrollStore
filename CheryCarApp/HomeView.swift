@@ -201,7 +201,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
         } else {
             // 内置矢量车图：车型与车色在「我的 → 车模与车色」里改。
-            VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb)
+            VehicleIllustration(modelRaw: app.carModelRaw, colorRGB: app.carColor.rgb, flipped: app.carFlipped, scale: app.carScale)
                 .frame(height: 170)
                 .frame(maxWidth: .infinity)
         }

@@ -31,6 +31,9 @@ final class AppState: ObservableObject {
         vehiclePhotoName = UserDefaults.standard.string(forKey: Self.photoKey)
         carModelRaw = UserDefaults.standard.string(forKey: Self.carModelKey) ?? CarModelStyle.porsche.rawValue
         carColorName = UserDefaults.standard.string(forKey: Self.carColorKey) ?? CarPalette.all[3].name
+        carFlipped = UserDefaults.standard.bool(forKey: Self.carFlippedKey)
+        let savedScale = UserDefaults.standard.double(forKey: Self.carScaleKey)
+        carScale = savedScale == 0 ? 1.0 : min(1.3, max(0.8, savedScale))
         // 旧版本把车辆照片存成 JPEG，透明区域会被压成白色（也就是首页那块白底）。
         // 升级后直接作废旧图，回到内置的透明车图；用户可重新选一张。
         if vehiclePhotoName == Self.legacyPhotoName {
@@ -293,6 +296,22 @@ final class AppState: ObservableObject {
     /// 当前车色选项（名字对不上时回退星空蓝）。
     var carColor: CarColorOption { CarPalette.option(named: carColorName) }
 
+    /// 车模朝向：false = 0° 车头朝右，true = 180° 车头朝左。
+    @Published var carFlipped: Bool {
+        didSet {
+            UserDefaults.standard.set(carFlipped, forKey: Self.carFlippedKey)
+            publishWidgetSnapshot()
+        }
+    }
+
+    /// 车模缩放 0.8–1.3，在「我的 → 车模与车色 → 朝向与缩放」里调。
+    @Published var carScale: Double {
+        didSet {
+            UserDefaults.standard.set(carScale, forKey: Self.carScaleKey)
+            publishWidgetSnapshot()
+        }
+    }
+
     /// 四轮胎压卡片是否展开。
     @Published var tyresExpanded = true
 
@@ -300,6 +319,8 @@ final class AppState: ObservableObject {
     private static let photoKey = "app.vehiclePhoto"
     private static let carModelKey = "app.carModel"
     private static let carColorKey = "app.carColor"
+    private static let carFlippedKey = "app.carFlipped"
+    private static let carScaleKey = "app.carScale"
     private static let legacyPhotoName = "vehicle-photo.jpg"
 
     private static func nicknameKey(_ vin: String) -> String { "app.vehicleNickname.\(vin)" }
@@ -789,7 +810,9 @@ final class AppState: ObservableObject {
             hasCustomPhoto: vehiclePhotoName != nil,
             carModel: carModelRaw,
             carColorName: carColorName,
-            carColorRGB: carColor.rgb
+            carColorRGB: carColor.rgb,
+            carFlipped: carFlipped,
+            carScale: carScale
         )
         WidgetShared.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
