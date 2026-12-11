@@ -41,6 +41,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSPhotoLibraryUsageDescription: 用于选择一张车辆照片展示在首页，不会读取其他照片。
+        NSPhotoLibraryAddUsageDescription: 用于把赞赏二维码保存到相册，方便用支付宝或微信扫码。
         # 小组件点击跳回 App：cherycar://action?type=lock
         CFBundleURLTypes:
           - CFBundleURLName: local.chery.carapp
@@ -58,8 +59,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.13"
-        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.14"
+        CURRENT_PROJECT_VERSION: "14"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
@@ -95,8 +96,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
-        MARKETING_VERSION: "1.13"
-        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.14"
+        CURRENT_PROJECT_VERSION: "14"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES

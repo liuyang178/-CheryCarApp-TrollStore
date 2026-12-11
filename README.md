@@ -3,6 +3,19 @@
 基于 [chery-cloud-sdk](https://github.com/q10283245/chery-cloud-sdk) 的 Swift Package 封装的 iOS 客户端。
 **非官方**，仅供车主本人用自己账号使用自己的车。
 
+## 自愿赞赏
+
+如果这个项目对你有帮助，你也愿意的话，可以自愿赞赏，支持后续的协议适配和测试维护。
+
+**赞赏完全自愿，不解锁任何功能，不代表购买服务，也不代表任何车型兼容承诺。** 不赞赏也完全不影响使用，全部功能照常开放。
+
+<p>
+  <img src="docs/donate-alipay.jpg" alt="支付宝赞赏码" width="260">
+  <img src="docs/donate-wechat.jpg" alt="微信赞赏码" width="260">
+</p>
+
+App 内也可以在「我的 → 自愿赞赏」里查看和保存二维码。
+
 ## 目录
 
 ```
