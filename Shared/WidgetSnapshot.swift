@@ -88,7 +88,7 @@ struct WidgetSnapshot: Codable, Equatable {
     var accentRGB: [Double]
     /// 是否存在用户自定义车辆照片（存在则小组件从 App Group 读图）。
     var hasCustomPhoto: Bool
-    /// 内置车图车型（SUV / 轿车 / MPV / 皮卡）；旧快照没有此字段，故为可选。
+    /// 内置豪车车模（保时捷 911 / 兰博基尼 / 法拉利等 10 款）；旧快照没有此字段，故为可选。
     var carModel: String?
     /// 内置车图车色名，例如「星空蓝」；旧快照没有此字段，故为可选。
     var carColorName: String?
@@ -114,7 +114,7 @@ struct WidgetSnapshot: Codable, Equatable {
         themeName: "冰蓝",
         accentRGB: [0.325, 0.839, 0.608],
         hasCustomPhoto: false,
-        carModel: "SUV",
+        carModel: "保时捷 911",
         carColorName: "星空蓝",
         carColorRGB: [0.10, 0.25, 0.62]
     )
@@ -140,7 +140,7 @@ struct WidgetSnapshot: Codable, Equatable {
         themeName: "冰蓝",
         accentRGB: [0.325, 0.839, 0.608],
         hasCustomPhoto: false,
-        carModel: "SUV",
+        carModel: "保时捷 911",
         carColorName: "星空蓝",
         carColorRGB: [0.10, 0.25, 0.62]
     )
