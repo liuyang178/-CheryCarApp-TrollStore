@@ -21,11 +21,16 @@ struct VehicleEntry: TimelineEntry {
 
 struct VehicleProvider: TimelineProvider {
     func placeholder(in context: Context) -> VehicleEntry {
-        VehicleEntry(date: Date(), snapshot: .placeholder)
+        // 画廊预览用示例数据展示真实版式；真实时间线仍读 App Group 快照。
+        VehicleEntry(date: Date(), snapshot: .preview)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (VehicleEntry) -> Void) {
-        completion(VehicleEntry(date: Date(), snapshot: WidgetShared.load() ?? .placeholder))
+        if context.isPreview {
+            completion(VehicleEntry(date: Date(), snapshot: .preview))
+        } else {
+            completion(VehicleEntry(date: Date(), snapshot: WidgetShared.load() ?? .placeholder))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<VehicleEntry>) -> Void) {
@@ -80,6 +85,7 @@ struct VehicleWidgetView: View {
                 .padding(14)
         }
         .widgetURL(WidgetAction.url(for: .refresh))
+        .widgetContainerBackground()
     }
 
     @ViewBuilder
@@ -96,10 +102,8 @@ struct VehicleWidgetView: View {
     // MARK: 未登录
 
     private var loggedOutView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "car.side.fill")
-                .font(.title2)
-                .foregroundStyle(accent)
+        VStack(spacing: 6) {
+            vehicleArt
             Text("请打开 App 登录")
                 .font(.subheadline.bold())
             Text("奇瑞车控")
@@ -133,6 +137,9 @@ struct VehicleWidgetView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            vehicleArt
+                .frame(maxWidth: .infinity, maxHeight: 52)
 
             Spacer(minLength: 0)
 
@@ -216,12 +223,14 @@ struct VehicleWidgetView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .frame(maxWidth: 120, maxHeight: 62)
+                .frame(maxWidth: 132, maxHeight: 62)
         } else {
-            Image("VehicleArt")
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 120, maxHeight: 62)
+            // 内置矢量车图：车型与车色跟随主 App「车模与车色」设置。
+            VehicleIllustration(
+                modelRaw: snapshot.carModel,
+                colorRGB: snapshot.carColorRGB ?? CarPalette.all[3].rgb
+            )
+            .frame(width: 132, height: 58)
         }
     }
 
@@ -282,5 +291,23 @@ private extension Color {
                 ? UIColor(red: 0.043, green: 0.055, blue: 0.071, alpha: 1)
                 : UIColor(white: 1, alpha: 1)
         })
+    }
+}
+
+
+// MARK: - iOS 17 容器背景
+
+private extension View {
+    /// iOS 17 起小组件需要声明 containerBackground，否则系统会套默认背景与边距；
+    /// iOS 15/16 没有这个 API，继续用视图里的 ZStack 铺底色。
+    @ViewBuilder
+    func widgetContainerBackground() -> some View {
+        if #available(iOS 17.0, *) {
+            self.containerBackground(for: .widget) {
+                Color.appWidgetBackground
+            }
+        } else {
+            self
+        }
     }
 }
