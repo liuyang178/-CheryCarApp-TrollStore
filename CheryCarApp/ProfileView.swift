@@ -27,6 +27,7 @@ struct ProfileView: View {
     @State private var showWidgetGuide = false
     @State private var showWidgetCheck = false
     @State private var showDonate = false
+    @State private var showBluetoothKey = false
 
     /// 项目仓库地址，「有问题联系我仓库」直接跳这里。
     private static let repositoryURL = URL(string: "https://github.com/liuyang178/-CheryCarApp-TrollStore")
@@ -87,6 +88,10 @@ struct ProfileView: View {
         .sheet(isPresented: $showDonate) {
             DonateSheet()
         }
+        .sheet(isPresented: $showBluetoothKey) {
+            BluetoothKeySheet()
+                .environmentObject(app)
+        }
         .confirmationDialog(
             Text("退出登录"),
             isPresented: $showLogoutConfirm,
@@ -141,6 +146,14 @@ struct ProfileView: View {
                     title: "车模与车色",
                     value: "\(app.carModelRaw) · \(app.carColorName)"
                 ) { showCarStyle = true }
+
+                Divider().overlay(Color.appStroke)
+
+                MenuRow(
+                    icon: "key.horizontal",
+                    title: "蓝牙钥匙",
+                    value: "实验功能"
+                ) { showBluetoothKey = true }
 
                 Divider().overlay(Color.appStroke)
 
