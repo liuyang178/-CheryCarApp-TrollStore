@@ -8,6 +8,9 @@ options:
   createIntermediateGroups: true
 
 packages:
+  # 蓝牙钥匙协议组件，本地引入（源自智联车控，MIT，见 Packages/CheryBLEKeySDK）
+  CheryBLEKeySDK:
+    path: Packages/CheryBLEKeySDK
   CheryVehicleSDK:
     url: https://github.com/q10283245/chery-cloud-sdk
     # 固定到已发布标签，避免 main 分支变动导致编译失败。
@@ -28,6 +31,8 @@ targets:
     dependencies:
       - package: CheryVehicleSDK
         product: CheryVehicleSDK
+      - package: CheryBLEKeySDK
+        product: CheryBLEKeySDK
       - target: CheryCarWidget
         embed: true
     info:
@@ -42,6 +47,9 @@ targets:
           - UIInterfaceOrientationPortrait
         NSPhotoLibraryUsageDescription: 用于选择一张车辆照片展示在首页，不会读取其他照片。
         NSPhotoLibraryAddUsageDescription: 用于把赞赏二维码保存到相册，方便用支付宝或微信扫码。
+        NSBluetoothAlwaysUsageDescription: 用于连接已授权车辆的蓝牙钥匙，靠近车辆时解锁。
+        UIBackgroundModes:
+          - bluetooth-central
         # 小组件点击跳回 App：cherycar://action?type=lock
         CFBundleURLTypes:
           - CFBundleURLName: local.chery.carapp
@@ -59,9 +67,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp
         # 版本号：每次改动都往上加一位。「我的 → 关于本 App」直接读这里，不用改代码。
-        MARKETING_VERSION: "1.16"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "1.17"
+        CURRENT_PROJECT_VERSION: "17"
         SWIFT_VERSION: "5.9"
+        # 蓝牙钥匙子系统（源自智联车控）的编译开关
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) BLUETOOTH_KEYS_ENABLED"
         TARGETED_DEVICE_FAMILY: "1,2"
         # 归档时必须为 NO，否则 Product → Archive 会是灰色
         SKIP_INSTALL: NO
@@ -96,8 +106,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.chery.carapp.widget
-        MARKETING_VERSION: "1.16"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "1.17"
+        CURRENT_PROJECT_VERSION: "17"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
