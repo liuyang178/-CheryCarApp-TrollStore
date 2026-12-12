@@ -43,10 +43,6 @@ final class AppState: ObservableObject {
         }
         // 初始化赋值不会触发 didSet，这里手动载入一次自定义车辆名。
         loadVehicleNickname()
-        // 蓝牙钥匙领料流程复用现有登录态，不重复登录。
-        BLESessionBridge.provider = { [weak self] in
-            await self?.exportBLESession()
-        }
     }
 
     /// 删除旧版 JPEG 车辆照片文件。
@@ -829,12 +825,6 @@ final class AppState: ObservableObject {
         case .some(false): return "已解锁"
         case .none: return "车锁未知"
         }
-    }
-
-    /// 给蓝牙钥匙领料流程的当前云端会话（phone / sdk_token / dtspUserId）。
-    func exportBLESession() async -> Session? {
-        guard let client else { return nil }
-        return await client.exportSession()
     }
 
     private func persist(_ client: CheryClient) async throws {
