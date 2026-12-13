@@ -230,7 +230,8 @@ struct VehicleWidgetView: View {
                 modelRaw: snapshot.carModel,
                 colorRGB: snapshot.carColorRGB ?? CarPalette.all[3].rgb,
                 flipped: snapshot.carFlipped ?? false,
-                scale: snapshot.carScale ?? 1.0
+                scale: snapshot.carScale ?? 1.0,
+                plateText: snapshot.carPlate
             )
             .frame(width: 132, height: 58)
         }
