@@ -98,6 +98,8 @@ struct WidgetSnapshot: Codable, Equatable {
     var carFlipped: Bool?
     /// 车模缩放，0.8–1.3；旧快照没有此字段，故为可选。
     var carScale: Double?
+    /// 自定义车牌号，显示在车头前方；旧快照没有此字段，故为可选。
+    var carPlate: String?
 
     /// 未登录 / 无数据时的占位快照。
     static let placeholder = WidgetSnapshot(
@@ -122,7 +124,8 @@ struct WidgetSnapshot: Codable, Equatable {
         carColorName: "星空蓝",
         carColorRGB: [0.10, 0.25, 0.62],
         carFlipped: false,
-        carScale: 1.0
+        carScale: 1.0,
+        carPlate: nil
     )
 
     /// 小组件画廊 / 预览用的示例快照（带真实版式数据）。
@@ -150,7 +153,8 @@ struct WidgetSnapshot: Codable, Equatable {
         carColorName: "星空蓝",
         carColorRGB: [0.10, 0.25, 0.62],
         carFlipped: false,
-        carScale: 1.0
+        carScale: 1.0,
+        carPlate: nil
     )
 }
 

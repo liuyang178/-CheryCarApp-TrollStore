@@ -14,7 +14,7 @@
 import SwiftUI
 import UIKit
 
-/// 可选豪车车模（写实侧面图）。
+/// 可选豪车车模（3D 前四分之三视角图）。
 enum CarModelStyle: String, CaseIterable, Identifiable {
     case porsche = "保时捷 911"
     case lamborghini = "兰博基尼"
@@ -97,6 +97,8 @@ struct VehicleIllustration: View {
     var colorRGB: [Double]
     var flipped: Bool = false
     var scale: Double = 1.0
+    /// 自定义车牌号，显示在车头前方（车头朝右时在右下，朝左时在左下）；空串不显示。
+    var plateText: String? = nil
 
     private var model: CarModelStyle { CarModelStyle.from(modelRaw) }
 
@@ -141,23 +143,48 @@ struct VehicleIllustration: View {
     }
 
     var body: some View {
-        Group {
-            if let image = Self.image(named: model.assetName) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .hueRotation(.degrees(hueShift))
-                    .saturation(saturationFactor)
-                    .brightness(brightnessAdjust)
-            } else {
-                Image(systemName: "car.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.secondary)
-                    .padding(12)
+        GeometryReader { geo in
+            ZStack {
+                Group {
+                    if let image = Self.image(named: model.assetName) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .hueRotation(.degrees(hueShift))
+                            .saturation(saturationFactor)
+                            .brightness(brightnessAdjust)
+                    } else {
+                        Image(systemName: "car.fill")
+                            .resizable()
+                            .scaledToFit()
+                            .foregroundStyle(.secondary)
+                            .padding(12)
+                    }
+                }
+                // 车头朝向只翻转车图本身，车牌文字不镜像。
+                .scaleEffect(x: flipped ? -1 : 1, y: 1)
+                if let plate = plateText, !plate.isEmpty {
+                    Text(plate)
+                        .font(.system(size: max(7, geo.size.width * 0.045), weight: .bold))
+                        .foregroundColor(Color(red: 0.05, green: 0.25, blue: 0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .padding(.horizontal, max(4, geo.size.width * 0.012))
+                        .padding(.vertical, max(2, geo.size.width * 0.006))
+                        .background(Color.white)
+                        .cornerRadius(4)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(Color(red: 0.05, green: 0.25, blue: 0.75), lineWidth: 1.5)
+                        )
+                        .position(
+                            x: geo.size.width * (flipped ? 0.28 : 0.72),
+                            y: geo.size.height * 0.72
+                        )
+                }
             }
         }
-        .scaleEffect(x: (flipped ? -1 : 1) * CGFloat(scale), y: CGFloat(scale))
+        .scaleEffect(CGFloat(scale))
     }
 
     // MARK: - 图片加载（带缓存，避免每次刷新都读盘）
