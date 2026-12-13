@@ -32,7 +32,7 @@ final class AppState: ObservableObject {
         carModelRaw = UserDefaults.standard.string(forKey: Self.carModelKey) ?? CarModelStyle.porsche.rawValue
         carColorName = UserDefaults.standard.string(forKey: Self.carColorKey) ?? CarPalette.all[3].name
         carFlipped = UserDefaults.standard.bool(forKey: Self.carFlippedKey)
-        carPlate = UserDefaults.standard.string(forKey: Self.carPlateKey) ?? 
+        carPlate = UserDefaults.standard.string(forKey: Self.carPlateKey) ?? ""
         let savedScale = UserDefaults.standard.double(forKey: Self.carScaleKey)
         carScale = savedScale == 0 ? 1.0 : min(1.3, max(0.8, savedScale))
         // 旧版本把车辆照片存成 JPEG，透明区域会被压成白色（也就是首页那块白底）。
