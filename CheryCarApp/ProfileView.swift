@@ -418,7 +418,8 @@ private struct CarStyleSheet: View {
                             modelRaw: app.carModelRaw,
                             colorRGB: app.carColor.rgb,
                             flipped: app.carFlipped,
-                            scale: app.carScale
+                            scale: app.carScale,
+                            plateText: app.carPlate
                         )
                         .frame(height: 160)
                         .frame(maxWidth: .infinity)
@@ -454,6 +455,17 @@ private struct CarStyleSheet: View {
                         .padding(.horizontal, 2)
                     }
 
+                    // 车牌号
+                    Text("车牌号")
+                        .font(.headline)
+                    TextField("例如 京A·12345，留空不显示", text: $app.carPlate)
+                        .textFieldStyle(.roundedBorder)
+                        .autocapitalization(.allCharacters)
+                        .disableAutocorrection(true)
+                    Text("填好后车牌会显示在车头前方，首页、车辆页和小组件一起变。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
                     // 朝向与缩放
                     Text("朝向与缩放")
                         .font(.headline)
@@ -488,7 +500,7 @@ private struct CarStyleSheet: View {
                         }
                     }
 
-                    Text("10 款写实车模图，改色为色相变换、即时生效。改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
+                    Text("10 款 3D 视角车模图，改色为色相变换、即时生效；车牌号填好后显示在车头前方。改完首页、车辆页和桌面小组件会一起变。小组件没立刻刷新时，打开一次 App 或等几分钟即可。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

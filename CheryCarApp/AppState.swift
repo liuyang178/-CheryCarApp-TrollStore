@@ -32,6 +32,7 @@ final class AppState: ObservableObject {
         carModelRaw = UserDefaults.standard.string(forKey: Self.carModelKey) ?? CarModelStyle.porsche.rawValue
         carColorName = UserDefaults.standard.string(forKey: Self.carColorKey) ?? CarPalette.all[3].name
         carFlipped = UserDefaults.standard.bool(forKey: Self.carFlippedKey)
+        carPlate = UserDefaults.standard.string(forKey: Self.carPlateKey) ?? 
         let savedScale = UserDefaults.standard.double(forKey: Self.carScaleKey)
         carScale = savedScale == 0 ? 1.0 : min(1.3, max(0.8, savedScale))
         // 旧版本把车辆照片存成 JPEG，透明区域会被压成白色（也就是首页那块白底）。
@@ -312,6 +313,14 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// 自定义车牌号，显示在车头前方；空串不显示。
+    @Published var carPlate: String {
+        didSet {
+            UserDefaults.standard.set(carPlate, forKey: Self.carPlateKey)
+            publishWidgetSnapshot()
+        }
+    }
+
     /// 四轮胎压卡片是否展开。
     @Published var tyresExpanded = true
 
@@ -321,6 +330,7 @@ final class AppState: ObservableObject {
     private static let carColorKey = "app.carColor"
     private static let carFlippedKey = "app.carFlipped"
     private static let carScaleKey = "app.carScale"
+    private static let carPlateKey = "app.carPlate"
     private static let legacyPhotoName = "vehicle-photo.jpg"
 
     private static func nicknameKey(_ vin: String) -> String { "app.vehicleNickname.\(vin)" }
@@ -812,7 +822,8 @@ final class AppState: ObservableObject {
             carColorName: carColorName,
             carColorRGB: carColor.rgb,
             carFlipped: carFlipped,
-            carScale: carScale
+            carScale: carScale,
+            carPlate: carPlate.isEmpty ? nil : carPlate
         )
         WidgetShared.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
