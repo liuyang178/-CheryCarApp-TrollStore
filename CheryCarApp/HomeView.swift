@@ -62,7 +62,9 @@ struct HomeView: View {
             AirTemperatureSheet(temperature: app.airTemperature) { temperature in
                 showAirSheet = false
                 app.airTemperature = temperature
-                confirm(ControlAction(
+                // 注意：选温页正在关闭时立即弹确认框会被系统丢掉（同屏只能弹一个），
+                // 必须等关闭动画走完再弹，否则点“确定”后什么都不发生。
+                deferConfirm(ControlAction(
                     title: "空调开启 \(temperature)℃",
                     detail: "制冷 \(temperature)℃，持续 5 分钟。该组合未经本 SDK 实车验证。",
                     unverified: true
@@ -75,7 +77,8 @@ struct HomeView: View {
         .sheet(item: $showSeatSheet) { mode in
             SeatControlSheet(mode: mode) { seat, grade in
                 showSeatSheet = nil
-                confirm(ControlAction(
+                // 同选温页：等座位页关闭动画走完再弹确认框，否则确认框会被丢掉。
+                deferConfirm(ControlAction(
                     title: "\(seat.label)\(mode.rawValue) \(app.seatGradeText(grade))",
                     detail: """
                     将向车辆发送一次座椅\(mode.rawValue)指令。\
@@ -442,6 +445,15 @@ struct HomeView: View {
 
     private func confirm(_ action: ControlAction) {
         pending = action
+    }
+
+    /// 从一个正在关闭的 sheet 里弹确认框时用：先等关闭动画走完（约 0.4 秒），
+    /// 再弹框。直接弹会被系统丢掉，表现为点“确定”后什么都不发生。
+    private func deferConfirm(_ action: ControlAction) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            pending = action
+        }
     }
 }
 

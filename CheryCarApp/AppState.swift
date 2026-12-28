@@ -1156,7 +1156,12 @@ final class AppState: ObservableObject {
         _ title: String,
         submit: @escaping (CheryClient, String) async throws -> CommandTicket
     ) async -> Bool {
-        guard let client, !busy else { return false }
+        guard let client, !busy else {
+            // 以前这里悄悄返回，表现为点了确认却什么提示都没有、命令也没发。
+            // 现在一定给一句话，方便定位。
+            notice = client == nil ? "客户端未就绪，请重启 App 后再试" : "上一个操作尚未完成，请稍候再试"
+            return false
+        }
         guard !selectedVIN.isEmpty else {
             notice = "请先选择车辆"
             return false

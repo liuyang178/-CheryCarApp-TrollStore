@@ -15,6 +15,15 @@ struct VehicleDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var pending: ControlAction?
     @State private var showAirSheet = false
+
+    /// 从一个正在关闭的 sheet 里弹确认框时用：先等关闭动画走完（约 0.4 秒），
+    /// 再弹框。直接弹会被系统丢掉，表现为点“确定”后什么都不发生。
+    private func deferConfirm(_ action: ControlAction) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            pending = action
+        }
+    }
     @State private var showMapPicker = false
 
     var body: some View {
@@ -72,11 +81,13 @@ struct VehicleDetailView: View {
             AirTemperatureSheet(temperature: app.airTemperature) { temperature in
                 showAirSheet = false
                 app.airTemperature = temperature
-                pending = ControlAction(
+                // 注意：选温页正在关闭时立即弹确认框会被系统丢掉（同屏只能弹一个），
+                // 必须等关闭动画走完再弹，否则点“确定”后什么都不发生。
+                deferConfirm(ControlAction(
                     title: "空调开启 \(temperature)℃",
                     detail: "制冷 \(temperature)℃，持续 5 分钟。该组合未经本 SDK 实车验证。",
                     unverified: true
-                ) { await app.air(on: true) }
+                ) { await app.air(on: true) })
             } cancel: {
                 showAirSheet = false
             }
