@@ -27,6 +27,21 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # 版本号之前没写进包：project.yml 里 MARKETING_VERSION 虽然是 1.20，
+      # 打出来的包 About 页却显示 v1.0 (1)。这里在构建前直接把版本号写进
+      # 两个 Info.plist（替换掉 $(MARKETING_VERSION) 占位符），不再依赖
+      # 构建时的变量展开；构建完再校验，不对就直接失败。
+      - name: Stamp version into Info.plist
+        run: |
+          VERSION=$(grep -m1 'MARKETING_VERSION:' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION:' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Version from project.yml: $VERSION ($BUILD)"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" Supporting/CheryCarApp-Info.plist
+          plutil -replace CFBundleVersion -string "$BUILD" Supporting/CheryCarApp-Info.plist
+          plutil -replace CFBundleShortVersionString -string "$VERSION" Supporting/CheryCarWidget-Info.plist
+          plutil -replace CFBundleVersion -string "$BUILD" Supporting/CheryCarWidget-Info.plist
+          echo "Stamped."
+
       - name: Build (unsigned)
         run: |
           set -o pipefail
@@ -51,6 +66,15 @@ jobs:
           fi
           echo "APP_PATH=$APP" >> "$GITHUB_ENV"
           ls -la "$APP"
+          echo "--- Built app version ---"
+          BUILT_VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
+          BUILT_BUILD=$(plutil -extract CFBundleVersion raw "$APP/Info.plist")
+          echo "Built app version: $BUILT_VERSION ($BUILT_BUILD)"
+          EXPECTED=$(grep -m1 'MARKETING_VERSION:' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ "$BUILT_VERSION" != "$EXPECTED" ]; then
+            echo "::error::version mismatch: built $BUILT_VERSION, expected $EXPECTED"
+            exit 1
+          fi
           echo "--- PlugIns ---"
           ls -la "$APP/PlugIns" || echo "(no PlugIns)"
 
